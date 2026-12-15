@@ -1,0 +1,750 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Modal } from "../components/Modal";
+import { ScheduleGrid } from "../components/ScheduleGrid";
+import { DAY_NAMES, FREE_MAP, LOCATION_NAMES, PIECE_MAP, ROWS, SLOT_LABELS, TOTAL_PIECES } from "../data/catalog";
+import { usePlanner } from "../hooks/usePlanner";
+import { drawEnergy } from "../game/trial";
+import { createRng, makeId } from "../game/rng";
+import { blip } from "../game/sound";
+import type { CellOffset, Placement, PlannerSnapshot, WeekInfo, WeeklySchedule } from "../types";
+
+interface PlanScreenProps {
+  week: WeekInfo;
+  initialSnapshot?: PlannerSnapshot | null;
+  onSnapshot: (snapshot: PlannerSnapshot) => void;
+  onLocked: (schedule: WeeklySchedule) => void;
+  onQuit: () => void;
+}
+
+function formatDelta(value: number): string {
+  return `${value >= 0 ? "+" : ""}${value}`;
+}
+
+function slotRange(slots: number[]): string {
+  if (slots.length === 0) return "";
+  const first = slots[0];
+  const last = slots[slots.length - 1];
+  return `${SLOT_LABELS[first]} — ${SLOT_LABELS[Math.min(last + 1, ROWS - 1)]}`;
+}
+
+interface PieceDetail {
+  name: string;
+  typeLabel: string;
+  category: string;
+  credits: number;
+  energy: number;
+  location: string;
+  shape: CellOffset[];
+  color: string;
+  holidayLabel?: string;
+  isConflict?: boolean;
+  where: string;
+}
+
+const CATEGORY_DESC: Record<string, string> = {
+  lecture: "普通课堂。学分稳定，体力也稳定地掉。",
+  lab: "连续实验，学分最高，代价是当天基本废掉。",
+  review: "复习课，学分少一点，体力消耗也小。",
+  partTime: "兼职不给学分，但能换来一点校园生活剧情。",
+  club: "社团活动，学分不多，主要产出剧情。",
+  meal: "快速吃饭，恢复体力。",
+  nap: "午睡，恢复体力。",
+  earlyClass: "早八，同样的学分，多花一份体力。",
+  longClass: "连堂，三节连上，学分高但消耗惊人。",
+  free: "自由课程，只用来回血和回信誉。",
+};
+
+export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit }: PlanScreenProps) {
+  const [started, setStarted] = useState(false);
+  const [detail, setDetail] = useState<PieceDetail | null>(null);
+  const [adjustMode, setAdjustMode] = useState(false);
+  const [adjustId, setAdjustId] = useState<string | null>(null);
+  const [adjustUsed, setAdjustUsed] = useState(false);
+  const planner = usePlanner(week, initialSnapshot, started && !detail);
+  const { state, occupancy } = planner;
+  const [soundOn, setSoundOn] = useState(true);
+  const [endOpen, setEndOpen] = useState(false);
+  const [fastLatch, setFastLatch] = useState(false);
+  const [title, setTitle] = useState("我的一周课表");
+  const [creator, setCreator] = useState("匿名同学");
+  const [note, setNote] = useState("排的时候觉得还行，上起来再说。");
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  const snapshotRef = useRef(planner.snapshot);
+  snapshotRef.current = planner.snapshot;
+
+  useEffect(() => {
+    onSnapshot(snapshotRef.current());
+  }, [state.placements.length, state.placedCount, state.phase, onSnapshot]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (detail) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setDetail(null);
+        }
+        return;
+      }
+      if (adjustMode) {
+        const moves: Record<string, [number, number]> = {
+          ArrowUp: [0, -1],
+          ArrowDown: [0, 1],
+          ArrowLeft: [-1, 0],
+          ArrowRight: [1, 0],
+        };
+        const dir = moves[event.key];
+        if (dir) {
+          event.preventDefault();
+          if (adjustId) planner.movePlacement(adjustId, dir[0], dir[1]);
+        }
+        return;
+      }
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        planner.move(-1);
+        blip(soundOn, 320, 0.03);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        planner.move(1);
+        blip(soundOn, 320, 0.03);
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        planner.setSoftDrop(true);
+      } else if (event.key === " " || event.key === "Enter") {
+        event.preventDefault();
+        if (state.phase === "falling") {
+          planner.lockNow();
+          blip(soundOn, 520, 0.08);
+        }
+      } else if (event.key === "p" || event.key === "P") {
+        planner.togglePause();
+      }
+    };
+    const upHandler = (event: KeyboardEvent) => {
+      if (event.key === "ArrowDown") planner.setSoftDrop(fastLatch);
+    };
+    window.addEventListener("keydown", handler);
+    window.addEventListener("keyup", upHandler);
+    return () => {
+      window.removeEventListener("keydown", handler);
+      window.removeEventListener("keyup", upHandler);
+    };
+  }, [planner, state.phase, soundOn, fastLatch, detail, adjustMode, adjustId]);
+
+  const conflict = state.conflict;
+  const activeDef = state.active?.def;
+  const atBottom = state.active
+    ? state.active.row + Math.max(...state.active.def.shape.map((cell) => cell.row)) + 1 >= ROWS
+    : false;
+
+  const openActiveDetail = () => {
+    if (!state.active) return;
+    const info = week.days[state.active.day];
+    setDetail({
+      name: state.active.name,
+      typeLabel: state.active.def.label,
+      category: state.active.def.category,
+      credits: state.active.def.credits,
+      energy: state.active.def.energy,
+      location: LOCATION_NAMES[state.active.def.location],
+      shape: state.active.def.shape,
+      color: state.active.def.color,
+      holidayLabel: info?.eventLabel ?? (info?.isHoliday ? "假日课程" : undefined),
+      where: `${DAY_NAMES[state.active.day]} · ${SLOT_LABELS[Math.max(0, state.active.row)] ?? ""}`,
+    });
+  };
+
+  const openPlacementDetail = (placement: Placement) => {
+    const def = PIECE_MAP[placement.key];
+    setDetail({
+      name: placement.name,
+      typeLabel: def?.label ?? (placement.isFree ? "自由课程" : "课程"),
+      category: placement.category,
+      credits: placement.creditsDelta,
+      energy: placement.energyDelta,
+      location: LOCATION_NAMES[placement.location],
+      shape: placement.isFree ? [{ row: 0, col: 0 }] : def?.shape ?? [],
+      color: placement.color,
+      holidayLabel: placement.holidayLabel,
+      isConflict: placement.isConflict,
+      where: `${DAY_NAMES[placement.day]} · ${SLOT_LABELS[placement.row] ?? ""}`,
+    });
+  };
+
+  const moveSelected = (dDay: number, dRow: number) => {
+    if (!adjustId) return;
+    planner.movePlacement(adjustId, dDay, dRow);
+    blip(soundOn, 480, 0.04);
+  };
+
+  const finishAdjust = () => {
+    setAdjustMode(false);
+    setAdjustId(null);
+    setAdjustUsed(true);
+  };
+
+  const freeSelected = state.selectedFree
+    ? state.freeTray.find((item) => item.uid === state.selectedFree)
+    : null;
+
+  const adjustTarget = adjustId
+    ? state.placements.find((p) => p.id === adjustId) ?? null
+    : null;
+
+  const dayTypeLine = useMemo(
+    () =>
+      week.days.map((day, index) => ({
+        label: DAY_NAMES[index],
+        text: day.eventLabel ?? day.typeLabel,
+        holiday: day.isHoliday,
+        weekend: day.isWeekend,
+      })),
+    [week.days]
+  );
+
+  const handleCellClick = (day: number, row: number) => {
+    if (adjustMode) return;
+    if (state.phase === "free") {
+      planner.placeFree(day, row);
+      blip(soundOn, 600, 0.05);
+    }
+  };
+
+  const handleLockSchedule = () => {
+    const simSeed = makeId("sim");
+    const { energy, tier } = drawEnergy(createRng(simSeed));
+    const schedule: WeeklySchedule = {
+      id: makeId("sched"),
+      title: title.trim() || "我的一周课表",
+      creatorName: creator.trim().slice(0, 12) || "匿名同学",
+      creatorNote: note.trim().slice(0, 60),
+      calendarSeed: week.seed,
+      simulationSeed: simSeed,
+      week,
+      placements: state.placements.filter((p) => !p.isFree),
+      freePlacements: state.placements.filter((p) => p.isFree),
+      hiddenEnergy: energy,
+      energyTier: tier,
+      reputationAtLock: state.stats.reputation,
+      creditsAtLock: state.stats.credits,
+      createdAt: new Date().toISOString(),
+    };
+    onLocked(schedule);
+  };
+
+  return (
+    <div className="screen plan-screen">
+      <header className="topbar">
+        <div className="topbar-left">
+          <button type="button" className="icon-btn" onClick={onQuit} aria-label="返回首页">
+            ←
+          </button>
+          <div>
+            <p className="topbar-title">第 {Math.min(state.placedCount + 1, TOTAL_PIECES)} / {TOTAL_PIECES} 块课程</p>
+            <p className="topbar-sub">{week.weekEvent} · 隐藏体力 ? ? ?</p>
+          </div>
+        </div>
+        <div className="topbar-right">
+          <button
+            type="button"
+            className={`pill-btn ${soundOn ? "pill-on" : ""}`}
+            onClick={() => setSoundOn((v) => !v)}
+          >
+            音效 {soundOn ? "开" : "关"}
+          </button>
+          <button type="button" className="pill-btn" onClick={planner.togglePause}>
+            {state.paused ? "继续" : "暂停"}
+          </button>
+        </div>
+      </header>
+
+      <div className="plan-layout">
+        <aside className="side-panel">
+          <div className="panel">
+            <p className="panel-label">正在下落</p>
+            {state.active ? (
+              <div
+                className="piece-card-clickable"
+                role="button"
+                tabIndex={0}
+                onClick={openActiveDetail}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") openActiveDetail();
+                }}
+                title="查看这门课的数值卡片"
+              >
+                <div className="piece-preview">
+                  {Array.from({ length: 3 }).map((_, r) => (
+                    <div key={r} className="piece-preview-row">
+                      {Array.from({ length: 3 }).map((__, c) => {
+                        const filled = activeDef?.shape.some((cell) => cell.row === r && cell.col === c);
+                        return (
+                          <span
+                            key={c}
+                            className={`piece-dot ${filled ? "piece-dot-on" : ""}`}
+                            style={filled ? { background: activeDef?.color } : undefined}
+                          />
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+                <h3 className="piece-name">{state.active.name}</h3>
+                <p className="piece-type">{activeDef?.label}</p>
+                <div className="chip-row">
+                  <span className="chip chip-credit">学分 {formatDelta(activeDef?.credits ?? 0)}</span>
+                  <span className="chip chip-energy">体力 {formatDelta(activeDef?.energy ?? 0)}</span>
+                </div>
+                {atBottom ? <p className="hint-line">已落到底部，点「锁定课程」放下。</p> : null}
+                <p className="piece-tap">点方块看数值卡片</p>
+              </div>
+            ) : (
+              <p className="muted">等待下一块课程…</p>
+            )}
+          </div>
+
+          <div className="panel">
+            <p className="panel-label">本周状态</p>
+            <div className="stat-line">
+              <span>信誉分</span>
+              <strong className={state.stats.reputation < 60 ? "danger-text" : ""}>
+                {state.stats.reputation}
+              </strong>
+            </div>
+            <div className="stat-line">
+              <span>学分</span>
+              <strong>{state.stats.credits}</strong>
+            </div>
+            <div className="stat-line">
+              <span>校园卡</span>
+              <strong>¥{state.stats.money}</strong>
+            </div>
+            <div className="stat-line">
+              <span>初始体力</span>
+              <strong className="muted">??</strong>
+            </div>
+          </div>
+
+          <div className="panel">
+            <p className="panel-label">本周日历</p>
+            <ul className="day-list">
+              {dayTypeLine.map((day, i) => (
+                <li key={i} className={day.holiday ? "day-holiday" : day.weekend ? "day-weekend" : ""}>
+                  <span>{DAY_NAMES[i]}</span>
+                  <span>{day.text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+
+        <main className="board-column">
+          <div className={`board-row ${state.phase === "free" ? "has-free" : ""}`}>
+          <div
+            className="board-shell"
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              touchStart.current = { x: t.clientX, y: t.clientY };
+            }}
+            onTouchEnd={(e) => {
+              if (!touchStart.current) return;
+              const t = e.changedTouches[0];
+              const dx = t.clientX - touchStart.current.x;
+              const dy = t.clientY - touchStart.current.y;
+              touchStart.current = null;
+              if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
+                planner.move(dx > 0 ? 1 : -1);
+                blip(soundOn, 320, 0.03);
+              } else if (dy > 40) {
+                planner.lockNow();
+                blip(soundOn, 520, 0.08);
+              }
+            }}
+          >
+            <ScheduleGrid
+              week={week}
+              placements={state.placements}
+              active={state.active}
+              onCellClick={handleCellClick}
+              onActiveClick={openActiveDetail}
+              selectedId={adjustMode ? adjustId : null}
+              onPlacementClick={(placement) => {
+                if (adjustMode) {
+                  setAdjustId(placement.id);
+                  return;
+                }
+                if (state.phase === "free" && placement.isFree) {
+                  planner.removeFree(placement.id);
+                  return;
+                }
+                openPlacementDetail(placement);
+              }}
+            />
+          </div>
+
+          {state.phase === "free" ? (
+            <aside className="free-column">
+              <div className="panel">
+                <p className="panel-label">自由课程</p>
+                <p className="muted small">点选课程，再点课表空格放置。</p>
+                <div className="free-tray">
+                  {state.freeTray.map((item) => {
+                    const def = FREE_MAP[item.key];
+                    if (!def) return null;
+                    return (
+                      <button
+                        type="button"
+                        key={item.uid}
+                        className={`free-chip ${state.selectedFree === item.uid ? "free-chip-on" : ""}`}
+                        style={{ borderColor: def.color }}
+                        onClick={() => planner.selectFree(state.selectedFree === item.uid ? null : item.uid)}
+                      >
+                        <strong style={{ color: def.color }}>{def.name}</strong>
+                        <span>
+                          体力 {formatDelta(def.energy)}
+                          {def.credits ? ` · 学分 +${def.credits}` : ""}
+                          {def.reputation ? ` · 信誉 +${def.reputation}` : ""}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {state.freeTray.length === 0 ? <p className="muted small">自由课程都放好了。</p> : null}
+                </div>
+                {freeSelected ? (
+                  <p className="hint-line">
+                    已选中「{FREE_MAP[freeSelected.key]?.name}」，点击课表里的空格放置。
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="panel">
+                <p className="panel-label">微调课表</p>
+                {!adjustMode ? (
+                  <>
+                    <p className="muted small">
+                      排完之后可以自由挪动任意多块课程，但整张课表只能保存一次修改。
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-block"
+                      disabled={adjustUsed || state.placements.length === 0}
+                      onClick={() => {
+                        setAdjustMode(true);
+                        setAdjustId(null);
+                        blip(soundOn, 600, 0.05);
+                      }}
+                    >
+                      {adjustUsed ? "已保存，不能再改" : "开始调整"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="muted small">
+                      {adjustTarget
+                        ? `已选中「${adjustTarget.name}」，用方向键或下面的按钮移动`
+                        : "点一下课表里的课程方块选中它，可以反复移动任意多块"}
+                    </p>
+                    <div className="adjust-pad">
+                      <button type="button" onClick={() => moveSelected(0, -1)} disabled={!adjustId} aria-label="上移">
+                        ↑
+                      </button>
+                      <button type="button" onClick={() => moveSelected(-1, 0)} disabled={!adjustId} aria-label="左移">
+                        ←
+                      </button>
+                      <button type="button" onClick={() => moveSelected(1, 0)} disabled={!adjustId} aria-label="右移">
+                        →
+                      </button>
+                      <button type="button" onClick={() => moveSelected(0, 1)} disabled={!adjustId} aria-label="下移">
+                        ↓
+                      </button>
+                    </div>
+                    <p className="muted small">可以压到别的课程上（会变成冲突），保存后课表就定稿了。</p>
+                    <button type="button" className="btn btn-primary btn-block" onClick={finishAdjust}>
+                      保存课表修改
+                    </button>
+                  </>
+                )}
+              </div>
+            </aside>
+          ) : null}
+          </div>
+
+          <div className="progress-row">
+            <div className="progress-track">
+              <div
+                className="progress-fill"
+                style={{ width: `${Math.min(100, (state.placedCount / TOTAL_PIECES) * 100)}%` }}
+              />
+            </div>
+            <span>{Math.round(occupancy * 100)}% 已占用</span>
+          </div>
+
+          <div className="control-row">
+            <button
+              type="button"
+              className="ctl-btn"
+              onClick={() => planner.move(-1)}
+              disabled={state.phase !== "falling"}
+            >
+              ← 左移
+            </button>
+            <button
+              type="button"
+              className="ctl-btn ctl-main"
+              onClick={() => {
+                planner.lockNow();
+                blip(soundOn, 520, 0.08);
+              }}
+              disabled={state.phase !== "falling"}
+            >
+              锁定课程
+            </button>
+            <button
+              type="button"
+              className="ctl-btn"
+              onClick={() => planner.move(1)}
+              disabled={state.phase !== "falling"}
+            >
+              右移 →
+            </button>
+            <button
+              type="button"
+              className={`ctl-btn ctl-down ${fastLatch ? "ctl-down-on" : ""}`}
+              onClick={() => {
+                const next = !fastLatch;
+                setFastLatch(next);
+                planner.setSoftDrop(next);
+                blip(soundOn, next ? 760 : 420, 0.05);
+              }}
+              disabled={state.phase !== "falling"}
+              aria-pressed={fastLatch}
+            >
+              {fastLatch ? "加速中 ↓" : "加速 ↓"}
+            </button>
+          </div>
+
+          {state.phase === "falling" && state.placedCount > 0 ? (
+            <button type="button" className="btn btn-ghost" onClick={() => setEndOpen(true)}>
+              结束排课（已排 {state.placedCount} 块）
+            </button>
+          ) : null}
+        </main>
+
+        <aside className="side-panel">
+          <div className="panel">
+            <p className="panel-label">课表信息</p>
+            <label className="field">
+              <span>课表名称</span>
+              <input value={title} maxLength={16} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>设计者昵称</span>
+              <input value={creator} maxLength={12} onChange={(e) => setCreator(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>给好友的留言</span>
+              <textarea value={note} maxLength={60} rows={2} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <button type="button" className="btn btn-primary btn-block" onClick={handleLockSchedule}>
+              锁定课表并揭晓体力
+            </button>
+            <p className="muted small">锁定后本节课表就固定了，好友试玩会使用同一份体力和随机种子。</p>
+          </div>
+
+          <div className="panel panel-tip">
+            <p className="panel-label">操作</p>
+            <p className="muted small">
+              电脑：← → 移动，↓ 加速，空格锁定，P 暂停。
+              <br />
+              手机：左右滑动换日期，向下滑动锁定。
+              <br />
+              加速按钮点一下开始加速，再点一下恢复。
+            </p>
+          </div>
+        </aside>
+      </div>
+
+      {detail ? (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="课程数值卡片">
+          <div className="piece-detail">
+            <button
+              type="button"
+              className="detail-close"
+              onClick={() => setDetail(null)}
+              aria-label="返回排课"
+              title="返回排课"
+            >
+              ×
+            </button>
+            <p className="detail-kicker">课程卡片</p>
+            <h3 className="detail-name">{detail.name}</h3>
+            <div className="detail-chips">
+              <span>{detail.typeLabel}</span>
+              <span>{detail.location}</span>
+              {detail.holidayLabel ? <span className="detail-holiday">{detail.holidayLabel}</span> : null}
+              {detail.isConflict ? <span className="detail-conflict">冲突</span> : null}
+            </div>
+            <div
+              className="detail-shape"
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(...detail.shape.map((c) => c.col)) + 1}, 26px)`,
+              }}
+            >
+              {Array.from({ length: Math.max(...detail.shape.map((c) => c.row), 0) + 1 }).map((_, r) =>
+                Array.from({ length: Math.max(...detail.shape.map((c) => c.col)) + 1 }).map((__, c) => {
+                  const on = detail.shape.some((cell) => cell.row === r && cell.col === c);
+                  return (
+                    <span
+                      key={`${r}-${c}`}
+                      className={`detail-cell ${on ? "detail-cell-on" : ""}`}
+                      style={on ? { background: detail.color } : undefined}
+                    />
+                  );
+                })
+              )}
+            </div>
+            <div className="detail-stats">
+              <div>
+                <span>学分变化</span>
+                <strong className={detail.credits >= 0 ? "good-text" : "danger-text"}>
+                  {formatDelta(detail.credits)}
+                </strong>
+              </div>
+              <div>
+                <span>体力变化</span>
+                <strong className={detail.energy >= 0 ? "good-text" : "danger-text"}>
+                  {formatDelta(detail.energy)}
+                </strong>
+              </div>
+            </div>
+            <p className="detail-desc">{CATEGORY_DESC[detail.category] ?? ""}</p>
+            <p className="detail-where">位置：{detail.where}</p>
+          </div>
+        </div>
+      ) : null}
+
+      <Modal
+        open={!started}
+        title="开始排课"
+        tone="notice"
+        footer={
+          <button type="button" className="btn btn-primary btn-lg" onClick={() => setStarted(true)}>
+            开始排课
+          </button>
+        }
+      >
+        <ul className="help-list">
+          <li className="rule-tone">成功率很低，进医院是正常操作。</li>
+          <li>目标：把最多 30 块课程方块排进下面这张周课表，随时可以「结束排课」提前收工。</li>
+          <li>方块会一直往下落，只有你点「锁定课程」才会停下并放进课表。</li>
+          <li>← → 换日期，↓ 加速；手机可以左右滑动换日期、向下滑动锁定。</li>
+          <li>加速按钮点一下开启，再点一下关闭。</li>
+          <li>课表重叠会弹出冲突确认，硬排要扣 5 信誉，试课时还可能触发特殊事件。</li>
+          <li>试课时每节课上课前都能选择「请假」，请假回复 15 体力，但拿不到本课学分，还会扣 3 点信誉。</li>
+          <li>排课阶段看不到本周初始体力，锁定课表后才会揭晓。</li>
+        </ul>
+      </Modal>
+
+      <Modal
+        open={Boolean(conflict)}
+        title="检测到课程冲突"
+        tone="warning"
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => planner.resolveConflict(false)}>
+              我不行（回收课程）
+            </button>
+            <button type="button" className="btn btn-danger" onClick={() => planner.resolveConflict(true)}>
+              我可以（硬排）
+            </button>
+          </>
+        }
+      >
+        {conflict ? (
+          <div className="conflict-body">
+            <p className="conflict-when">
+              {DAY_NAMES[conflict.day]} · {slotRange(conflict.slots)}
+            </p>
+            <div className="conflict-pair">
+              <div>
+                <span className="muted small">新课程</span>
+                <strong>{conflict.newName}</strong>
+              </div>
+              <div>
+                <span className="muted small">原有课程</span>
+                <strong>{conflict.existingNames.join(" / ")}</strong>
+              </div>
+            </div>
+            <p className="conflict-risk">
+              冲突将产生信誉风险：-{conflict.groupCount * 5}（{conflict.groupCount} 个冲突时段组 × 5 分）
+            </p>
+            <p className="muted small">
+              硬排后课程会重叠保留，试课时可能触发特殊事件。
+            </p>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={state.paused}
+        title="已暂停"
+        footer={
+          <button type="button" className="btn btn-primary" onClick={planner.togglePause}>
+            继续排课
+          </button>
+        }
+      >
+        <ul className="help-list">
+          <li>← → 左右切换日期，↓ 加速下落，空格或回车锁定。</li>
+          <li>加速按钮是开关：点一下开始加速，再点一下恢复。</li>
+          <li>课程方块上只显示学分和体力变化，看不到本周初始体力。</li>
+          <li>手机可以左右滑动换日期，向下滑动锁定课程。</li>
+          <li>课表未锁定时刷新页面，进度会保存在本地。</li>
+        </ul>
+      </Modal>
+
+      <Modal
+        open={endOpen}
+        title="要提前结束排课吗？"
+        tone="notice"
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => setEndOpen(false)}>
+              再排一会
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setEndOpen(false);
+                planner.endEarly();
+              }}
+            >
+              去放自由课程
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setEndOpen(false);
+                handleLockSchedule();
+              }}
+            >
+              直接锁定课表
+            </button>
+          </>
+        }
+      >
+        <p>
+          已排 {state.placedCount} 块课程，占用率 {Math.round(occupancy * 100)}%。
+        </p>
+        <p className="muted small">
+          提前结束不扣信誉，剩下的课程不会进入课表，但学分也会少一些。可以先放几节恢复类自由课程再锁定。
+        </p>
+      </Modal>
+    </div>
+  );
+}
