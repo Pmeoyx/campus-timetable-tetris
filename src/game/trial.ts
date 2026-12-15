@@ -1,5 +1,7 @@
 import { FREE_MAP, LOCATION_NAMES, PIECE_MAP, TOTAL_PIECES } from "../data/catalog";
 import type {
+  AdminWarning,
+  AdminWarningType,
   CampusLocation,
   DayInfo,
   Placement,
@@ -81,14 +83,100 @@ export function applySettlement(stats: TrialStats): { stats: TrialStats; suspend
   return { stats: settled, suspended };
 }
 
+/** 未达到本周学分要求时，按种子稳定抽一个教务处警告 */
+export function pickAdminWarning(
+  credits: number,
+  requiredCredits: number,
+  seed: string
+): AdminWarning | null {
+  if (requiredCredits <= 0 || credits >= requiredCredits) return null;
+  const shortfall = requiredCredits - credits;
+  const roll = hash01(`${seed}:warning-type`);
+  let type: AdminWarningType = "callParent";
+  if (roll < 0.25) type = "callParent";
+  else if (roll < 0.55) type = "forcedSchedule";
+  else if (roll < 0.8) type = "criticize";
+  else type = "delayGraduation";
+
+  const head = `本周只拿到 ${credits} 学分，未达到 ${requiredCredits} 学分要求（缺口 ${shortfall} 学分）。`;
+  if (type === "callParent") {
+    return {
+      type,
+      title: "叫家长",
+      text: `${head}辅导员已电话联系你的家长，信誉 -5。`,
+      shortfall,
+    };
+  }
+  if (type === "forcedSchedule") {
+    return {
+      type,
+      title: "强制排课",
+      text: `${head}教务处下周将为你强制预排 ${shortfall} 学分的固定课程，位置和内容由教务处随机决定。`,
+      shortfall,
+    };
+  }
+  if (type === "criticize") {
+    return {
+      type,
+      title: "通报批评",
+      text: `${head}教务处对你进行全校通报批评，信誉 -10。`,
+      shortfall,
+    };
+  }
+  return {
+    type,
+    title: "延毕预警",
+    text: `${head}“延毕预警”已记入培养档案，信誉 -8。`,
+    shortfall,
+  };
+}
+
+export function warningDelta(type: AdminWarningType): {
+  reputation?: number;
+  credits?: number;
+} {
+  if (type === "callParent") return { reputation: -5 };
+  if (type === "criticize") return { reputation: -10 };
+  if (type === "delayGraduation") return { reputation: -8 };
+  return {};
+}
+
+function applyWarning(stats: TrialStats, warning: AdminWarning | null): TrialStats {
+  if (!warning) return stats;
+  const delta = warningDelta(warning.type);
+  return {
+    ...stats,
+    reputation: clampReputation(stats.reputation + (delta.reputation ?? 0)),
+    credits: stats.credits + (delta.credits ?? 0),
+  };
+}
+
+function resultExtras(requiredCredits: number, warning: AdminWarning | null) {
+  return {
+    creditTarget: requiredCredits,
+    creditShortfall: warning?.shortfall ?? 0,
+    warning,
+    forcedCredits: warning?.type === "forcedSchedule" ? warning.shortfall : 0,
+  };
+}
+
 /** 中途放弃试课时，用当前数值直接生成结算结果 */
 export function finalizeTrial(
   stats: TrialStats,
   placements: Placement[],
-  days: DayInfo[]
+  days: DayInfo[],
+  requiredCredits = 0,
+  seed = "trial"
 ): TrialResult {
-  const { stats: settled, suspended } = applySettlement(stats);
-  const result: TrialResult = { ...settled, suspended, badges: [], resultTitle: "" };
+  const warning = pickAdminWarning(stats.credits, requiredCredits, seed);
+  const { stats: settled, suspended } = applySettlement(applyWarning(stats, warning));
+  const result: TrialResult = {
+    ...settled,
+    suspended,
+    badges: [],
+    resultTitle: "",
+    ...resultExtras(requiredCredits, warning),
+  };
   const info = generateBadges(result, placements, days);
   result.badges = info.badges;
   result.resultTitle = info.title;
@@ -118,7 +206,8 @@ export function* simulateTrial(
   weekDays: DayInfo[],
   hiddenEnergy: number,
   reputationAtLock: number,
-  seed = "trial"
+  seed = "trial",
+  requiredCredits = 0
 ): Generator<TrialStep, TrialResult, TrialChoice> {
   let s: SimState = {
     energy: hiddenEnergy,
@@ -495,6 +584,22 @@ export function* simulateTrial(
     };
   }
 
+  // 学分要求结算：没达标直接触发教务处警告
+  const warning = pickAdminWarning(s.credits, requiredCredits, seed);
+  if (warning) {
+    yield emit({
+      kind: "settle",
+      dayIndex: 6,
+      slotIndex: 13,
+      to: location,
+      title: `教务处警告 · ${warning.title}`,
+      text: warning.text,
+      duration: 1500,
+      requiresAck: true,
+      delta: warningDelta(warning.type),
+    });
+  }
+
   const suspended = s.reputation < 60;
   if (suspended) {
     s.reputation = clampReputation(s.reputation - 5);
@@ -514,7 +619,13 @@ export function* simulateTrial(
     };
   }
 
-  const result: TrialResult = { ...s, suspended, badges: [], resultTitle: "" };
+  const result: TrialResult = {
+    ...s,
+    suspended,
+    badges: [],
+    resultTitle: "",
+    ...resultExtras(requiredCredits, warning),
+  };
   const badgeInfo = generateBadges(result, placements, weekDays);
   result.badges = badgeInfo.badges;
   result.resultTitle = badgeInfo.title;
@@ -547,9 +658,17 @@ export class TrialSession {
     days: DayInfo[],
     hiddenEnergy: number,
     reputationAtLock: number,
-    seed = "trial"
+    seed = "trial",
+    requiredCredits = 0
   ) {
-    this.gen = simulateTrial(placements, days, hiddenEnergy, reputationAtLock, seed);
+    this.gen = simulateTrial(
+      placements,
+      days,
+      hiddenEnergy,
+      reputationAtLock,
+      seed,
+      requiredCredits
+    );
   }
 
   /** 推进到下一事件；上一条若是决策点，需传入选择 */
@@ -572,9 +691,17 @@ export function buildTrial(
   weekDays: DayInfo[],
   hiddenEnergy: number,
   reputationAtLock: number,
-  seed: string
+  seed: string,
+  requiredCredits = 0
 ): TrialRun {
-  const session = new TrialSession(placements, weekDays, hiddenEnergy, reputationAtLock, seed);
+  const session = new TrialSession(
+    placements,
+    weekDays,
+    hiddenEnergy,
+    reputationAtLock,
+    seed,
+    requiredCredits
+  );
   let step = session.advance();
   while (step) step = session.advance("attend");
   return {

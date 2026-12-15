@@ -58,6 +58,10 @@ function demoReview(
     suspended: false,
     badges: [],
     resultTitle: "校园传说级课表",
+    creditTarget: 16,
+    creditShortfall: 0,
+    warning: null,
+    forcedCredits: 0,
   };
   return {
     id: `demoReview_${scheduleId}_${index}`,

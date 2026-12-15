@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
-import { FREE_COURSES, FREE_MAP, HOLIDAY_LABELS, PIECES, TOTAL_PIECES, ROWS } from "../data/catalog";
+import { FREE_COURSES, FREE_MAP, PIECES, TOTAL_PIECES, ROWS } from "../data/catalog";
 import {
   buildBoard,
   findOverlap,
@@ -9,6 +9,7 @@ import {
   placementCells,
   shapeOf,
 } from "../game/board";
+import { generateForcedPlacements } from "../game/forced";
 import { makeId, pick, weightedPick } from "../game/rng";
 import type {
   ActivePiece,
@@ -76,12 +77,9 @@ function makeFreeTray(count = 5): FreeTrayItem[] {
   return keys.map((key) => ({ uid: makeId("f"), key }));
 }
 
-function holidayLabelFor(week: WeekInfo, day: number): string | undefined {
-  const info = week.days[day];
-  if (info?.eventLabel) return `假日·${info.eventLabel}`;
-  if (info?.isHoliday) return pick(Math.random, HOLIDAY_LABELS);
-  if (info?.isWeekend) return "周末实验";
-  return undefined;
+/** 随机日期是按整张课表落在节假日期间计算的，不再给单节课随机贴假期标签 */
+function holidayLabelFor(week: WeekInfo): string | undefined {
+  return week.holidayName;
 }
 
 function lockPiece(state: State, hard: boolean): State {
@@ -119,7 +117,7 @@ function lockPiece(state: State, hard: boolean): State {
     color: active.def.color,
     isConflict,
     conflictGroupId: isConflict ? makeId("cg") : undefined,
-    holidayLabel: holidayLabelFor(state.week, active.day),
+    holidayLabel: holidayLabelFor(state.week),
   };
 
   const nextPlacements = [...state.placements, placement];
@@ -225,7 +223,7 @@ function reducer(state: State, action: Action): State {
     case "movePlacement": {
       if (state.phase !== "free") return state;
       const target = state.placements.find((p) => p.id === action.id);
-      if (!target) return state;
+      if (!target || target.forced) return state;
       const shape = shapeOf(target);
       const width = Math.max(...shape.map((c) => c.col)) + 1;
       const height = Math.max(...shape.map((c) => c.row)) + 1;
@@ -289,7 +287,7 @@ export function usePlanner(week: WeekInfo, initial?: PlannerSnapshot | null, ena
     (wk): State => {
       const base: State = {
         week: wk,
-        placements: [],
+        placements: generateForcedPlacements(wk),
         active: null,
         placedCount: 0,
         phase: "falling",

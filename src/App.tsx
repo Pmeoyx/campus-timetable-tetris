@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { createWeek } from "./data/calendar";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createWeek, normalizeWeek } from "./data/calendar";
 import { createDemoEntries } from "./data/demo";
+import { publishPost, updatePostSchedule } from "./game/plaza";
 import {
   KEYS,
   loadJSON,
@@ -38,12 +39,14 @@ interface PlannerSave {
 export default function App() {
   const [screen, setScreen] = useState<ScreenName>("home");
   const [week, setWeek] = useState<WeekInfo | null>(null);
-  const [plannerSave, setPlannerSave] = useState<PlannerSave | null>(() =>
-    loadJSON<PlannerSave>(KEYS.planner)
-  );
-  const [schedule, setSchedule] = useState<WeeklySchedule | null>(() =>
-    loadJSON<WeeklySchedule>(KEYS.schedule)
-  );
+  const [plannerSave, setPlannerSave] = useState<PlannerSave | null>(() => {
+    const saved = loadJSON<PlannerSave>(KEYS.planner);
+    return saved ? { ...saved, week: normalizeWeek(saved.week) } : null;
+  });
+  const [schedule, setSchedule] = useState<WeeklySchedule | null>(() => {
+    const saved = loadJSON<WeeklySchedule>(KEYS.schedule);
+    return saved ? { ...saved, week: normalizeWeek(saved.week) } : null;
+  });
   const [result, setResult] = useState<TrialResult | null>(() =>
     loadJSON<TrialResult>(KEYS.result)
   );
@@ -53,6 +56,7 @@ export default function App() {
   );
   const [friendSchedule, setFriendSchedule] = useState<WeeklySchedule | null>(null);
   const [friendOrigin, setFriendOrigin] = useState<ScreenName>("home");
+  const metaSyncTimer = useRef<number | null>(null);
 
   // 分享链接进入：先看第一眼评价页
   useEffect(() => {
@@ -75,8 +79,8 @@ export default function App() {
     [week]
   );
 
-  const startNewWeek = () => {
-    const nextWeek = createWeek();
+  const startNewWeek = (forcedCredits = 0) => {
+    const nextWeek = createWeek(undefined, forcedCredits);
     setWeek(nextWeek);
     setPlannerSave(null);
     removeKey(KEYS.planner);
@@ -119,12 +123,39 @@ export default function App() {
     saveReviews(next);
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!schedule) return;
-    if (publishedList.some((s) => s.id === schedule.id)) return;
-    const next = [...publishedList, schedule];
-    setPublishedList(next);
-    saveJSON(KEYS.saved, next);
+    await publishPost(schedule);
+    if (!publishedList.some((s) => s.id === schedule.id)) {
+      const next = [...publishedList, schedule];
+      setPublishedList(next);
+      saveJSON(KEYS.saved, next);
+    }
+  };
+
+  const handleUpdateMeta = (
+    fields: Partial<Pick<WeeklySchedule, "title" | "creatorName" | "creatorNote">>
+  ) => {
+    if (!schedule) return;
+    const updated: WeeklySchedule = {
+      ...schedule,
+      title: fields.title ?? schedule.title,
+      creatorName: fields.creatorName ?? schedule.creatorName,
+      creatorNote: fields.creatorNote ?? schedule.creatorNote,
+    };
+    setSchedule(updated);
+    saveJSON(KEYS.schedule, updated);
+    if (publishedList.some((s) => s.id === updated.id)) {
+      const nextList = publishedList.map((s) => (s.id === updated.id ? updated : s));
+      setPublishedList(nextList);
+      saveJSON(KEYS.saved, nextList);
+      if (metaSyncTimer.current) window.clearTimeout(metaSyncTimer.current);
+      metaSyncTimer.current = window.setTimeout(() => {
+        void updatePostSchedule(updated).catch(() => {
+          /* 线上同步失败时保留本地修改，下次发布可覆盖 */
+        });
+      }, 700);
+    }
   };
 
   const plazaEntries: PlazaEntry[] = useMemo(() => {
@@ -171,7 +202,7 @@ export default function App() {
         schedule={schedule}
         result={result}
         onShare={() => setScreen("share")}
-        onRestart={startNewWeek}
+        onRestart={() => startNewWeek(result.forcedCredits ?? 0)}
         onPlaza={() => setScreen("plaza")}
       />
     );
@@ -183,6 +214,7 @@ export default function App() {
         schedule={schedule}
         published={publishedList.some((s) => s.id === schedule.id)}
         onPublish={handlePublish}
+        onUpdateMeta={handleUpdateMeta}
         onFriend={() => {
           setFriendSchedule(schedule);
           setFriendOrigin("share");
@@ -224,7 +256,7 @@ export default function App() {
 
   return (
     <HomeScreen
-      onStart={startNewWeek}
+      onStart={() => startNewWeek(result?.forcedCredits ?? 0)}
       onPlaza={() => setScreen("plaza")}
       hasSession={Boolean(plannerSave)}
       onResume={resumePlanner}

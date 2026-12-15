@@ -12,6 +12,8 @@ interface ScheduleGridProps {
   selectedId?: string | null;
   compact?: boolean;
   dim?: boolean;
+  /** 只保留课表比例和色块，不显示课程文字标签 */
+  hideLabels?: boolean;
 }
 
 const TYPE_TAG: Record<string, string> = {
@@ -33,6 +35,7 @@ export function ScheduleGrid({
   selectedId,
   compact,
   dim,
+  hideLabels,
 }: ScheduleGridProps) {
   const cells: ReactNode[] = [];
   const tiles: ReactNode[] = [];
@@ -81,6 +84,7 @@ export function ScheduleGrid({
             "tile",
             placement.isConflict ? "tile-conflict" : "",
             placement.isFree ? "tile-free" : "",
+            placement.forced ? "tile-forced" : "",
             isAnchor ? "tile-anchor" : "",
             selectedId === placement.id ? "tile-selected" : "",
           ]
@@ -95,13 +99,18 @@ export function ScheduleGrid({
           onClick={() => onPlacementClick?.(placement)}
           title={`${placement.name} · 学分 ${placement.creditsDelta >= 0 ? "+" : ""}${placement.creditsDelta} · 体力 ${placement.energyDelta >= 0 ? "+" : ""}${placement.energyDelta}`}
         >
-          {isAnchor ? (
+          {isAnchor && !hideLabels ? (
             <span className={`tile-label ${vertical ? "tile-label-vertical" : ""}`}>
               {placement.name}
             </span>
           ) : null}
-          {isAnchor && placement.isConflict ? <span className="tile-warn">冲突</span> : null}
-          {isAnchor && placement.holidayLabel && !compact ? (
+          {isAnchor && placement.forced && !hideLabels ? (
+            <span className="tile-forced-tag">强制</span>
+          ) : null}
+          {isAnchor && placement.isConflict && !hideLabels ? (
+            <span className="tile-warn">冲突</span>
+          ) : null}
+          {isAnchor && placement.holidayLabel && !compact && !hideLabels ? (
             <span className="tile-holiday">{placement.holidayLabel}</span>
           ) : null}
         </div>
@@ -145,7 +154,11 @@ export function ScheduleGrid({
   }
 
   return (
-    <div className={`grid-scroll ${compact ? "grid-compact" : ""} ${dim ? "grid-dim" : ""}`}>
+    <div
+      className={`grid-scroll ${compact ? "grid-compact" : ""} ${dim ? "grid-dim" : ""} ${
+        hideLabels ? "grid-plain" : ""
+      }`}
+    >
       <div className="grid">
         <div className="grid-corner" style={{ gridColumn: 1, gridRow: 1 }}>
           <span>时间</span>
@@ -187,27 +200,4 @@ export function ScheduleGrid({
   );
 }
 
-export function MiniSchedule({ placements }: { placements: Placement[] }) {
-  const cells = Array.from({ length: DAYS * ROWS }, (_, i) => {
-    const day = Math.floor(i / ROWS);
-    const row = i % ROWS;
-    const hit = placements.find((p) => {
-      const def = PIECE_MAP[p.key];
-      const shape = p.isFree ? [{ row: 0, col: 0 }] : def?.shape ?? [];
-      return shape.some((c) => p.day + c.col === day && p.row + c.row === row);
-    });
-    return (
-      <span
-        key={i}
-        className={`mini-cell ${hit ? "mini-cell-on" : ""}`}
-        style={hit ? { background: hit.isConflict ? "#e2564d" : hit.color } : undefined}
-        title={hit?.name}
-      />
-    );
-  });
-  return (
-    <div className="mini-grid" aria-hidden="true">
-      {cells}
-    </div>
-  );
-}
+

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { MiniSchedule } from "../components/ScheduleGrid";
+import { ScheduleGrid } from "../components/ScheduleGrid";
 import { buildShareUrl } from "../game/share";
 import type { WeeklySchedule } from "../types";
 
@@ -7,12 +7,27 @@ interface ShareScreenProps {
   schedule: WeeklySchedule;
   onFriend: () => void;
   onBack: () => void;
-  onPublish: () => void;
+  onPublish: () => Promise<void>;
+  onUpdateMeta: (
+    fields: Partial<Pick<WeeklySchedule, "title" | "creatorName" | "creatorNote">>
+  ) => void;
   published: boolean;
 }
 
-export function ShareScreen({ schedule, onFriend, onBack, onPublish, published }: ShareScreenProps) {
+export function ShareScreen({
+  schedule,
+  onFriend,
+  onBack,
+  onPublish,
+  onUpdateMeta,
+  published,
+}: ShareScreenProps) {
   const [copied, setCopied] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [title, setTitle] = useState(schedule.title);
+  const [creatorName, setCreatorName] = useState(schedule.creatorName);
+  const [creatorNote, setCreatorNote] = useState(schedule.creatorNote);
   const all = useMemo(() => [...schedule.placements, ...schedule.freePlacements], [schedule]);
 
   const conflictGroups = useMemo(
@@ -35,6 +50,19 @@ export function ShareScreen({ schedule, onFriend, onBack, onPublish, published }
     }
   };
 
+  const handlePublishClick = async () => {
+    if (publishing || published) return;
+    setPublishError(null);
+    setPublishing(true);
+    try {
+      await onPublish();
+    } catch (error) {
+      setPublishError(error instanceof Error ? error.message : "发布失败，请稍后重试");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   return (
     <div className="screen share-screen">
       <header className="topbar">
@@ -44,7 +72,7 @@ export function ShareScreen({ schedule, onFriend, onBack, onPublish, published }
           </button>
           <div>
             <p className="topbar-title">课表礼物卡</p>
-            <p className="topbar-sub">先让好友给第一眼评价，再让他试课</p>
+            <p className="topbar-sub">课表已定稿，可以编辑给朋友的话和名称</p>
           </div>
         </div>
       </header>
@@ -53,11 +81,11 @@ export function ShareScreen({ schedule, onFriend, onBack, onPublish, published }
         <div className="gift-card">
           <div className="gift-head">
             <span className="gift-tag">礼物卡</span>
-            <h2>{schedule.title}</h2>
-            <p className="muted">来自 {schedule.creatorName}</p>
+            <h2>{title.trim() || "我的一周课表"}</h2>
+            <p className="muted">来自 {creatorName.trim() || "匿名同学"}</p>
           </div>
 
-          <MiniSchedule placements={all} />
+          <ScheduleGrid week={schedule.week} placements={all} hideLabels />
 
           <div className="gift-meta">
             <div>
@@ -84,9 +112,47 @@ export function ShareScreen({ schedule, onFriend, onBack, onPublish, published }
             </div>
           </div>
 
-          {schedule.creatorNote ? <p className="gift-note">“{schedule.creatorNote}”</p> : null}
+          {creatorNote.trim() ? <p className="gift-note">“{creatorNote.trim()}”</p> : null}
 
           <p className="gift-hint">第一眼评价后再试课 · 本周初始体力保持隐藏</p>
+        </div>
+
+        <div className="gift-edit panel">
+          <p className="panel-label">编辑礼物卡</p>
+          <label className="field">
+            <span>课表名称</span>
+            <input
+              value={title}
+              maxLength={16}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                onUpdateMeta({ title: e.target.value });
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>设计者昵称</span>
+            <input
+              value={creatorName}
+              maxLength={12}
+              onChange={(e) => {
+                setCreatorName(e.target.value);
+                onUpdateMeta({ creatorName: e.target.value });
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>给朋友的话</span>
+            <textarea
+              value={creatorNote}
+              maxLength={60}
+              rows={2}
+              onChange={(e) => {
+                setCreatorNote(e.target.value);
+                onUpdateMeta({ creatorNote: e.target.value });
+              }}
+            />
+          </label>
         </div>
 
         <div className="gift-actions">
@@ -96,13 +162,20 @@ export function ShareScreen({ schedule, onFriend, onBack, onPublish, published }
           <button type="button" className="btn btn-ghost" onClick={handleCopy}>
             {copied ? "链接已复制" : "复制分享链接"}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={onPublish} disabled={published}>
-            {published ? "已公开到课表广场" : "公开到课表广场"}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={handlePublishClick}
+            disabled={published || publishing}
+          >
+            {published ? "已公开到课表广场" : publishing ? "正在发布…" : "公开到课表广场"}
           </button>
         </div>
 
+        {publishError ? <p className="danger-text small">{publishError}</p> : null}
+
         <p className="muted small gift-tip">
-          分享链接会把课表压缩进 URL，好友不登录也能打开和试玩；评分与评论保存在当前浏览器。
+          公开到课表广场后，所有玩家都能看到你的课表、留言，并点赞和评论；分享链接里的评价仍保存在当前浏览器。
         </p>
       </div>
     </div>

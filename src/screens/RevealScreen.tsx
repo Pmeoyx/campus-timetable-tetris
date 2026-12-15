@@ -57,6 +57,10 @@ export function RevealScreen({ schedule, onContinue }: RevealScreenProps) {
             <strong>{schedule.creditsAtLock}</strong>
           </div>
           <div>
+            <span>本周学分要求</span>
+            <strong>{schedule.week.requiredCredits}</strong>
+          </div>
+          <div>
             <span>校园卡余额</span>
             <strong>¥200</strong>
           </div>

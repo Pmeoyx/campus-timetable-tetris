@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { MiniSchedule } from "../components/ScheduleGrid";
+import { ScheduleGrid } from "../components/ScheduleGrid";
 import { Stars } from "../components/Stars";
 import { TrialScreen } from "./TrialScreen";
 import { getSessionId, computeMetrics } from "../game/share";
@@ -238,7 +238,7 @@ export function FriendScreen({ schedule, existingReview, onSaveReview, onExit }:
         <h2>{schedule.title}</h2>
         <p className="muted">来自 {schedule.creatorName} 的课表</p>
 
-        <MiniSchedule placements={all} />
+        <ScheduleGrid week={schedule.week} placements={all} hideLabels />
 
         <div className="gift-meta">
           <div>

@@ -70,6 +70,8 @@ export interface Placement {
   conflictGroupId?: string;
   isFree?: boolean;
   holidayLabel?: string;
+  /** 教务处强制预排的固定课程 */
+  forced?: boolean;
 }
 
 export type DayTypeCode =
@@ -97,6 +99,21 @@ export interface WeekInfo {
   days: DayInfo[];
   /** 本周大事件，如「期末考试周」 */
   weekEvent: string;
+  /** 本周学分要求 */
+  requiredCredits: number;
+  /** 整周处于节假日期间时的假期名，如「国庆长假」 */
+  holidayName?: string;
+  /** 上周被强制排课时，本周预排的固定课程总学分 */
+  forcedCredits?: number;
+}
+
+export type AdminWarningType = "callParent" | "forcedSchedule" | "criticize" | "delayGraduation";
+
+export interface AdminWarning {
+  type: AdminWarningType;
+  title: string;
+  text: string;
+  shortfall: number;
 }
 
 export interface ActivePiece {
@@ -206,6 +223,14 @@ export interface TrialResult extends TrialStats {
   suspended: boolean;
   badges: string[];
   resultTitle: string;
+  /** 本周学分要求 */
+  creditTarget: number;
+  /** 未达标的学分缺口 */
+  creditShortfall: number;
+  /** 教务处警告 */
+  warning: AdminWarning | null;
+  /** 若触发强制排课，下周预排的固定课程学分 */
+  forcedCredits: number;
 }
 
 export interface TrialRun {
@@ -244,6 +269,23 @@ export interface PlazaMetrics {
 export interface PlazaEntry {
   schedule: WeeklySchedule;
   reviews: Review[];
+}
+
+export interface PlazaComment {
+  id: string;
+  scheduleId: string;
+  sessionId: string;
+  author: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface PlazaPost {
+  id: string;
+  schedule: WeeklySchedule;
+  likes: string[];
+  comments: PlazaComment[];
+  createdAt: string;
 }
 
 export type ScreenName =

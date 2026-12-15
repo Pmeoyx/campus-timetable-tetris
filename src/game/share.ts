@@ -40,6 +40,10 @@ interface SharePayload {
   r: number;
   p: string[];
   sd: string;
+  /** 本周学分要求 */
+  cr?: number;
+  /** 节假日周名称 */
+  hn?: string;
 }
 
 function serializePlacement(p: Placement): string {
@@ -54,13 +58,14 @@ function serializePlacement(p: Placement): string {
     p.conflictGroupId ?? "",
     p.isFree ? 1 : 0,
     p.holidayLabel ?? "",
+    p.forced ? 1 : 0,
   ].join("|");
 }
 
 function deserializePlacement(raw: string, index: number): Placement | null {
   const parts = raw.split("|");
   if (parts.length < 7) return null;
-  const [day, row, key, name, credits, energy, conflict, groupId, isFree, holiday] = parts;
+  const [day, row, key, name, credits, energy, conflict, groupId, isFree, holiday, forced] = parts;
   const def = PIECE_MAP[key];
   return {
     id: `share_${index}`,
@@ -77,6 +82,7 @@ function deserializePlacement(raw: string, index: number): Placement | null {
     conflictGroupId: groupId || undefined,
     isFree: isFree === "1",
     holidayLabel: holiday || undefined,
+    forced: forced === "1",
   };
 }
 
@@ -96,6 +102,8 @@ export function encodeSchedule(schedule: WeeklySchedule): string {
     r: schedule.reputationAtLock,
     p: [...schedule.placements, ...schedule.freePlacements].map(serializePlacement),
     sd: schedule.simulationSeed,
+    cr: schedule.week.requiredCredits,
+    hn: schedule.week.holidayName ?? "",
   };
   return toBase64Url(JSON.stringify(payload));
 }
@@ -109,7 +117,13 @@ export function decodeSchedule(code: string): WeeklySchedule | null {
       const type = DAY_TYPE_ORDER[Number(codeStr)] ?? "workday";
       return buildDayInfo(index, type, eventLabel || undefined);
     });
-    const week: WeekInfo = { seed: payload.sd, days, weekEvent: payload.ev };
+    const week: WeekInfo = {
+      seed: payload.sd,
+      days,
+      weekEvent: payload.ev,
+      requiredCredits: payload.cr ?? 16,
+      holidayName: payload.hn || undefined,
+    };
     const placements = payload.p
       .map((raw, i) => deserializePlacement(raw, i))
       .filter((p): p is Placement => Boolean(p));
@@ -180,6 +194,7 @@ export const KEYS = {
   reviews: "tt.reviews.v1",
   session: "tt.session.v1",
   saved: "tt.saved.v1",
+  nickname: "tt.nickname.v1",
 };
 
 export function getSessionId(): string {

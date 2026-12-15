@@ -49,6 +49,22 @@ const RULES: BadgeRule[] = [
     name: "假日圣体",
     test: (_r, placements, days) => placements.some((p) => days[p.day]?.isHoliday),
   },
+  {
+    name: "被叫家长",
+    test: (r) => r.warning?.type === "callParent",
+  },
+  {
+    name: "教务处钉子户",
+    test: (r) => r.warning?.type === "forcedSchedule",
+  },
+  {
+    name: "通报批评榜上有名",
+    test: (r) => r.warning?.type === "criticize",
+  },
+  {
+    name: "延毕预备役",
+    test: (r) => r.warning?.type === "delayGraduation",
+  },
 ];
 
 export function generateBadges(

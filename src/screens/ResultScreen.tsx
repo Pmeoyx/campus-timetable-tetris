@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MiniSchedule } from "../components/ScheduleGrid";
+import { ScheduleGrid } from "../components/ScheduleGrid";
 import type { TrialResult, WeeklySchedule } from "../types";
 
 interface ResultScreenProps {
@@ -38,6 +38,28 @@ export function ResultScreen({ schedule, result, onShare, onRestart, onPlaza }: 
         <h2>{result.resultTitle}</h2>
         <p className="muted">{schedule.title} · {schedule.creatorName} 设计</p>
       </header>
+
+      {result.creditTarget > 0 ? (
+        result.warning ? (
+          <section className="notice-card">
+            <p className="notice-title">教务处警告 · {result.warning.title}</p>
+            <p>{result.warning.text}</p>
+            <p className="muted small">
+              本周学分 {result.credits} / 要求 {result.creditTarget}，缺口 {result.creditShortfall} 学分。
+              {result.warning.type === "forcedSchedule" && result.forcedCredits > 0
+                ? ` 下一周开局将自带 ${result.forcedCredits} 学分的固定预排课程。`
+                : ""}
+            </p>
+          </section>
+        ) : (
+          <section className="notice-card notice-ok">
+            <p className="notice-title">学分达标</p>
+            <p>
+              本周学分 {result.credits} / 要求 {result.creditTarget}，没有触发教务处警告。
+            </p>
+          </section>
+        )
+      ) : null}
 
       {result.suspended ? (
         <section className="notice-card">
@@ -86,8 +108,10 @@ export function ResultScreen({ schedule, result, onShare, onRestart, onPlaza }: 
           <p className="panel-label">最终数值</p>
           <div className="result-numbers">
             <div>
-              <span>学分</span>
-              <strong>{result.credits}</strong>
+              <span>学分 / 要求</span>
+              <strong className={result.credits < result.creditTarget ? "danger-text" : ""}>
+                {result.creditTarget > 0 ? `${result.credits}/${result.creditTarget}` : result.credits}
+              </strong>
             </div>
             <div>
               <span>体力</span>
@@ -131,8 +155,12 @@ export function ResultScreen({ schedule, result, onShare, onRestart, onPlaza }: 
               </span>
             ))}
           </div>
-          <p className="panel-label panel-label-gap">课表缩略图</p>
-          <MiniSchedule placements={[...schedule.placements, ...schedule.freePlacements]} />
+          <p className="panel-label panel-label-gap">本周课表</p>
+          <ScheduleGrid
+            week={schedule.week}
+            placements={[...schedule.placements, ...schedule.freePlacements]}
+            hideLabels
+          />
         </section>
       </div>
 

@@ -262,14 +262,6 @@ export const FREE_MAP: Record<string, FreeCourseDef> = Object.fromEntries(
 
 export const FREE_PER_DAY_REP_CAP = 5;
 
-export const HOLIDAY_LABELS = [
-  "国庆早八",
-  "周末实验",
-  "调休补课",
-  "运动会长跑",
-  "寒假前最后一节体育课",
-];
-
 export const WEEK_EVENTS = [
   "运动会",
   "暴雨停课",
@@ -277,6 +269,26 @@ export const WEEK_EVENTS = [
   "社团招新周",
   "开学第一周",
   "国庆调休周",
+];
+
+/** 整张课表会随机落在这些节假日期间 */
+export const HOLIDAY_WEEKS = [
+  { key: "nationalDay", name: "国庆长假", event: "国庆黄金周" },
+  { key: "winter", name: "寒假", event: "寒假第一周" },
+  { key: "summer", name: "暑假", event: "暑假小学期" },
+  { key: "laborDay", name: "五一假期", event: "五一调休周" },
+  { key: "newYear", name: "元旦假期", event: "元旦跨年周" },
+];
+
+/** 普通教学周的事件 */
+export const NORMAL_WEEK_EVENTS = [
+  "期末考试周",
+  "暴雨停课",
+  "社团招新周",
+  "开学第一周",
+  "运动会",
+  "期中周",
+  "招聘宣讲周",
 ];
 
 

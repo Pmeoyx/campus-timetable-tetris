@@ -38,7 +38,17 @@ interface PieceDetail {
   color: string;
   holidayLabel?: string;
   isConflict?: boolean;
+  forced?: boolean;
   where: string;
+}
+
+interface CrashState {
+  phase: "flash" | "intro" | "clicks" | "hopelessChoice" | "collapsed";
+  need: number;
+  resumedNeed?: number;
+  clicks: number;
+  clickTimes: number[];
+  hopeless: boolean;
 }
 
 const CATEGORY_DESC: Record<string, string> = {
@@ -60,15 +70,16 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
   const [adjustMode, setAdjustMode] = useState(false);
   const [adjustId, setAdjustId] = useState<string | null>(null);
   const [adjustUsed, setAdjustUsed] = useState(false);
-  const planner = usePlanner(week, initialSnapshot, started && !detail);
+  const [crash, setCrash] = useState<CrashState | null>(null);
+  const planner = usePlanner(week, initialSnapshot, started && !detail && !crash);
   const { state, occupancy } = planner;
   const [soundOn, setSoundOn] = useState(true);
   const [endOpen, setEndOpen] = useState(false);
   const [fastLatch, setFastLatch] = useState(false);
-  const [title, setTitle] = useState("我的一周课表");
-  const [creator, setCreator] = useState("匿名同学");
-  const [note, setNote] = useState("排的时候觉得还行，上起来再说。");
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const rolledActiveRef = useRef<unknown>(null);
+  const lockedRef = useRef(false);
+  const crashFinishRef = useRef<() => void>(() => {});
 
   const snapshotRef = useRef(planner.snapshot);
   snapshotRef.current = planner.snapshot;
@@ -81,6 +92,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
     const handler = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (crash) return;
       if (detail) {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -132,7 +144,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
       window.removeEventListener("keydown", handler);
       window.removeEventListener("keyup", upHandler);
     };
-  }, [planner, state.phase, soundOn, fastLatch, detail, adjustMode, adjustId]);
+  }, [planner, state.phase, soundOn, fastLatch, detail, adjustMode, adjustId, crash]);
 
   const conflict = state.conflict;
   const activeDef = state.active?.def;
@@ -170,6 +182,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
       color: placement.color,
       holidayLabel: placement.holidayLabel,
       isConflict: placement.isConflict,
+      forced: placement.forced,
       where: `${DAY_NAMES[placement.day]} · ${SLOT_LABELS[placement.row] ?? ""}`,
     });
   };
@@ -214,13 +227,15 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
   };
 
   const handleLockSchedule = () => {
+    if (lockedRef.current) return;
+    lockedRef.current = true;
     const simSeed = makeId("sim");
     const { energy, tier } = drawEnergy(createRng(simSeed));
     const schedule: WeeklySchedule = {
       id: makeId("sched"),
-      title: title.trim() || "我的一周课表",
-      creatorName: creator.trim().slice(0, 12) || "匿名同学",
-      creatorNote: note.trim().slice(0, 60),
+      title: "我的一周课表",
+      creatorName: "匿名同学",
+      creatorNote: "",
       calendarSeed: week.seed,
       simulationSeed: simSeed,
       week,
@@ -235,6 +250,67 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
     onLocked(schedule);
   };
 
+  const finishCrash = () => {
+    if (!crash) return;
+    setCrash(null);
+    handleLockSchedule();
+  };
+  crashFinishRef.current = finishCrash;
+
+  // 每次新方块开始下落时，有 10% 概率触发选课系统崩溃
+  useEffect(() => {
+    if (!started || !state.active || state.phase !== "falling" || crash) return;
+    // 只在方块刚生成（还在课表上空）时判定一次，下落过程中 row 变化不重复触发
+    if (state.active.row !== -1) return;
+    if (rolledActiveRef.current === state.active) return;
+    rolledActiveRef.current = state.active;
+    if (Math.random() >= 0.1) return;
+    const hopeless = Math.random() < 0.3;
+    const need = hopeless ? 0 : 2 + Math.floor(Math.random() * 4);
+    setCrash({ phase: "flash", need, clicks: 0, clickTimes: [], hopeless });
+  }, [started, state.active, state.phase, crash]);
+
+  // 闪黑后缓缓出现弹窗
+  useEffect(() => {
+    if (crash?.phase !== "flash") return;
+    const timer = window.setTimeout(() => {
+      setCrash((prev) => (prev && prev.phase === "flash" ? { ...prev, phase: "intro" } : prev));
+    }, 520);
+    return () => window.clearTimeout(timer);
+  }, [crash?.phase]);
+
+  // 彻底崩溃：直接结束本周排课
+  useEffect(() => {
+    if (crash?.phase !== "collapsed") return;
+    const timer = window.setTimeout(() => crashFinishRef.current(), 1800);
+    return () => window.clearTimeout(timer);
+  }, [crash?.phase]);
+
+  const handleCrashClick = () => {
+    if (!crash || crash.phase !== "clicks") return;
+    const now = performance.now();
+    const clickTimes = [...crash.clickTimes.filter((t) => now - t < 1000), now];
+    if (clickTimes.length >= 6) {
+      setCrash({ ...crash, phase: "collapsed", clickTimes });
+      return;
+    }
+    const clicks = crash.clicks + 1;
+    if (crash.hopeless && !crash.resumedNeed) {
+      if (clicks >= 3) {
+        setCrash({ ...crash, clicks, clickTimes, phase: "hopelessChoice" });
+      } else {
+        setCrash({ ...crash, clicks, clickTimes });
+      }
+      return;
+    }
+    const target = crash.resumedNeed ?? crash.need;
+    if (clicks >= target) {
+      setCrash(null);
+      return;
+    }
+    setCrash({ ...crash, clicks, clickTimes });
+  };
+
   return (
     <div className="screen plan-screen">
       <header className="topbar">
@@ -244,7 +320,9 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
           </button>
           <div>
             <p className="topbar-title">第 {Math.min(state.placedCount + 1, TOTAL_PIECES)} / {TOTAL_PIECES} 块课程</p>
-            <p className="topbar-sub">{week.weekEvent} · 隐藏体力 ? ? ?</p>
+            <p className="topbar-sub">
+              {week.weekEvent} · 学分要求 {week.requiredCredits} · 隐藏体力 ? ? ?
+            </p>
           </div>
         </div>
         <div className="topbar-right">
@@ -319,6 +397,12 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
               <strong>{state.stats.credits}</strong>
             </div>
             <div className="stat-line">
+              <span>学分要求</span>
+              <strong className={week.requiredCredits > 18 ? "warn-text" : ""}>
+                {week.requiredCredits}
+              </strong>
+            </div>
+            <div className="stat-line">
               <span>校园卡</span>
               <strong>¥{state.stats.money}</strong>
             </div>
@@ -346,11 +430,12 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
           <div
             className="board-shell"
             onTouchStart={(e) => {
+              if (crash) return;
               const t = e.touches[0];
               touchStart.current = { x: t.clientX, y: t.clientY };
             }}
             onTouchEnd={(e) => {
-              if (!touchStart.current) return;
+              if (crash || !touchStart.current) return;
               const t = e.changedTouches[0];
               const dx = t.clientX - touchStart.current.x;
               const dy = t.clientY - touchStart.current.y;
@@ -373,7 +458,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
               selectedId={adjustMode ? adjustId : null}
               onPlacementClick={(placement) => {
                 if (adjustMode) {
-                  setAdjustId(placement.id);
+                  setAdjustId(placement.forced ? null : placement.id);
                   return;
                 }
                 if (state.phase === "free" && placement.isFree) {
@@ -487,7 +572,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
               type="button"
               className="ctl-btn"
               onClick={() => planner.move(-1)}
-              disabled={state.phase !== "falling"}
+              disabled={state.phase !== "falling" || Boolean(crash)}
             >
               ← 左移
             </button>
@@ -498,7 +583,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
                 planner.lockNow();
                 blip(soundOn, 520, 0.08);
               }}
-              disabled={state.phase !== "falling"}
+              disabled={state.phase !== "falling" || Boolean(crash)}
             >
               锁定课程
             </button>
@@ -506,7 +591,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
               type="button"
               className="ctl-btn"
               onClick={() => planner.move(1)}
-              disabled={state.phase !== "falling"}
+              disabled={state.phase !== "falling" || Boolean(crash)}
             >
               右移 →
             </button>
@@ -519,7 +604,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
                 planner.setSoftDrop(next);
                 blip(soundOn, next ? 760 : 420, 0.05);
               }}
-              disabled={state.phase !== "falling"}
+              disabled={state.phase !== "falling" || Boolean(crash)}
               aria-pressed={fastLatch}
             >
               {fastLatch ? "加速中 ↓" : "加速 ↓"}
@@ -536,22 +621,22 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
         <aside className="side-panel">
           <div className="panel">
             <p className="panel-label">课表信息</p>
-            <label className="field">
-              <span>课表名称</span>
-              <input value={title} maxLength={16} onChange={(e) => setTitle(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>设计者昵称</span>
-              <input value={creator} maxLength={12} onChange={(e) => setCreator(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>给好友的留言</span>
-              <textarea value={note} maxLength={60} rows={2} onChange={(e) => setNote(e.target.value)} />
-            </label>
+            {week.forcedCredits ? (
+              <div className="forced-banner">
+                <strong>教务处强制排课</strong>
+                <p>
+                  上周缺 {week.forcedCredits} 学分，教务处已在本周课表预排
+                  {state.placements.filter((p) => p.forced).length} 门共 {week.forcedCredits}
+                  学分的固定课程，不能移除。
+                </p>
+              </div>
+            ) : null}
             <button type="button" className="btn btn-primary btn-block" onClick={handleLockSchedule}>
               锁定课表并揭晓体力
             </button>
-            <p className="muted small">锁定后本节课表就固定了，好友试玩会使用同一份体力和随机种子。</p>
+            <p className="muted small">
+              锁定后本节课表就固定了，好友试玩会使用同一份体力和随机种子。课表名称、昵称和给好友的留言会在试课结束、打开礼物卡后再编辑。
+            </p>
           </div>
 
           <div className="panel panel-tip">
@@ -586,6 +671,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
               <span>{detail.location}</span>
               {detail.holidayLabel ? <span className="detail-holiday">{detail.holidayLabel}</span> : null}
               {detail.isConflict ? <span className="detail-conflict">冲突</span> : null}
+              {detail.forced ? <span className="detail-conflict">教务处强制排课</span> : null}
             </div>
             <div
               className="detail-shape"
@@ -644,6 +730,8 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
           <li>加速按钮点一下开启，再点一下关闭。</li>
           <li>课表重叠会弹出冲突确认，硬排要扣 5 信誉，试课时还可能触发特殊事件。</li>
           <li>试课时每节课上课前都能选择「请假」，请假回复 15 体力，但拿不到本课学分，还会扣 3 点信誉。</li>
+          <li>每周都有随机的学分要求，请假过多、迟到、睡着导致没达标，会收到教务处警告（叫家长、强制排课、通报批评、延毕预警）。</li>
+          <li>选课系统偶尔会卡死（约 10%）：按提示挣扎重试，点得太快会让系统彻底崩溃，直接结束本周排课。</li>
           <li>排课阶段看不到本周初始体力，锁定课表后才会揭晓。</li>
         </ul>
       </Modal>
@@ -745,6 +833,109 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
           提前结束不扣信誉，剩下的课程不会进入课表，但学分也会少一些。可以先放几节恢复类自由课程再锁定。
         </p>
       </Modal>
+
+      {crash ? (
+        <div className="crash-overlay" role="dialog" aria-modal="true" aria-label="选课系统崩溃">
+          {crash.phase !== "flash" ? (
+            <div
+              className={`modal modal-danger modal-crash ${
+                crash.phase === "collapsed" ? "modal-crash-strong" : ""
+              }`}
+            >
+              {crash.phase === "intro" ? (
+                <>
+                  <h3 className="modal-title">选课系统崩溃</h3>
+                  <div className="modal-body">
+                    <p className="event-title">当前排课人数过多，系统崩溃。</p>
+                    <p className="muted small">要挣扎一下吗？也许还能抢救，也许怎么按都没用。</p>
+                  </div>
+                  <div className="modal-footer">
+                    <button type="button" className="btn btn-ghost" onClick={finishCrash}>
+                      算了，直接试课
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() =>
+                        setCrash({ ...crash, phase: "clicks", clicks: 0, clickTimes: [] })
+                      }
+                    >
+                      挣扎一下
+                    </button>
+                  </div>
+                </>
+              ) : null}
+
+              {crash.phase === "clicks" ? (
+                <>
+                  <h3 className="modal-title">当前排课人数过多，系统崩溃</h3>
+                  <div className="modal-body">
+                    <p>
+                      {crash.hopeless && !crash.resumedNeed
+                        ? "你疯狂点击重试，但系统一点反应都没有……"
+                        : "点击下方按钮不断重试，也许就能把课表抢回来。"}
+                    </p>
+                    <p className="crash-counter">已尝试 {crash.clicks} 次</p>
+                    <button type="button" className="crash-click-btn" onClick={handleCrashClick}>
+                      再试一次
+                    </button>
+                    <p className="muted small crash-tip">注意：点得太快可能会让系统彻底崩溃。</p>
+                  </div>
+                </>
+              ) : null}
+
+              {crash.phase === "hopelessChoice" ? (
+                <>
+                  <h3 className="modal-title">系统毫无反应</h3>
+                  <div className="modal-body">
+                    <p>已经试了很多次，怎么按都不能继续排课。</p>
+                    <p className="muted small">要放弃本周排课直接开始试课吗？</p>
+                  </div>
+                  <div className="modal-footer">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={finishCrash}
+                    >
+                      放弃（直接开始试课）
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() =>
+                        setCrash({
+                          ...crash,
+                          phase: "clicks",
+                          clicks: 0,
+                          clickTimes: [],
+                          resumedNeed: 2 + Math.floor(Math.random() * 5),
+                        })
+                      }
+                    >
+                      继续挣扎
+                    </button>
+                  </div>
+                </>
+              ) : null}
+
+              {crash.phase === "collapsed" ? (
+                <>
+                  <h3 className="modal-title">系统彻底崩溃</h3>
+                  <div className="modal-body">
+                    <p>点击速度过快，选课系统彻底崩溃。</p>
+                    <p className="muted small">本周排课到此结束，正在进入试课……</p>
+                  </div>
+                  <div className="modal-footer">
+                    <button type="button" className="btn btn-danger" onClick={finishCrash}>
+                      开始试课
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

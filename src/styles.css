@@ -2468,29 +2468,6 @@ svg {
   padding: 2px 7px;
 }
 
-/* ---------------- 迷你课表 ---------------- */
-
-.mini-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  grid-auto-rows: 7px;
-  gap: 1px;
-  padding: 6px;
-  background: #fff;
-  border: 2px solid var(--ink);
-  width: 100%;
-  max-width: 360px;
-  margin: 0 auto;
-}
-
-.mini-cell {
-  background: rgba(22, 22, 42, 0.08);
-}
-
-.mini-cell-on {
-  background: var(--blue);
-}
-
 /* ---------------- 响应式 ---------------- */
 
 @media (max-width: 1120px) {
@@ -2641,4 +2618,269 @@ svg {
   body::after {
     display: none;
   }
+}
+
+/* ---------------- 强制排课 / 选课系统崩溃 ---------------- */
+
+.tile-forced-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 8px;
+  font-weight: 900;
+  background: var(--yellow);
+  color: var(--ink);
+  padding: 0 3px;
+  border-right: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+
+.forced-banner {
+  background: #fff3c4;
+  border: 2px solid var(--ink);
+  border-left-width: 8px;
+  border-left-color: var(--orange);
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--ink);
+  display: grid;
+  gap: 4px;
+}
+
+.forced-banner strong {
+  font-weight: 900;
+}
+
+.notice-card.notice-ok {
+  background: #f1fff5;
+  border-color: var(--green);
+  color: #145c33;
+}
+
+.crash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: #05050a;
+  animation: crashDim 0.55s steps(4) both;
+}
+
+.modal-crash {
+  animation: crashModalIn 1.8s ease-out both;
+}
+
+.modal-crash-strong {
+  animation: crashModalIn 0.3s ease-out both;
+}
+
+.crash-counter {
+  margin: 12px 0 10px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.crash-click-btn {
+  display: block;
+  width: 100%;
+  border: var(--px) solid var(--ink);
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 900;
+  padding: 16px 12px;
+  box-shadow: 5px 5px 0 var(--ink);
+  letter-spacing: 0.04em;
+}
+
+.crash-click-btn:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.crash-tip {
+  margin-top: 10px;
+  text-align: center;
+}
+
+@keyframes crashDim {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes crashModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.reveal-stats {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ---------------- 礼物卡编辑 / 课表展示 ---------------- */
+
+.gift-edit {
+  width: min(580px, 100%);
+  display: grid;
+  gap: 10px;
+}
+
+.gift-card .grid-scroll,
+.friend-panel .grid-scroll,
+.plaza-card .grid-scroll,
+.panel .grid-scroll {
+  margin: 12px 0 0;
+}
+
+.friend-panel .grid-scroll,
+.gift-card .grid-scroll {
+  background: #fff;
+  border: 2px solid var(--ink);
+  padding: 8px;
+  margin-bottom: 4px;
+}
+
+.plaza-card .grid-scroll {
+  background: #fff;
+  border: 2px solid var(--ink);
+  padding: 6px;
+}
+
+/* ---------------- 共享课表广场 ---------------- */
+
+.plaza-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+}
+
+.plaza-time {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.plaza-note {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fffbe6;
+  border: 2px solid var(--ink);
+  border-left-width: 6px;
+  border-left-color: var(--yellow);
+  padding: 6px 10px;
+}
+
+.plaza-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.plaza-actions .btn {
+  padding: 8px 12px;
+  font-size: 13px;
+  flex: 1;
+  min-width: 110px;
+}
+
+.like-btn {
+  border: var(--px) solid var(--ink);
+  background: var(--paper);
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  flex: 1;
+  min-width: 110px;
+}
+
+.like-btn:disabled {
+  opacity: 0.5;
+  box-shadow: 3px 3px 0 rgba(22, 22, 42, 0.3);
+}
+
+.like-btn-on {
+  background: #ffd6d6;
+  color: #c21f1f;
+}
+
+.plaza-banner {
+  background: #fff8e1;
+  border: 2px solid var(--ink);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.plaza-banner-warn {
+  background: #fff1f0;
+  color: #a3251d;
+}
+
+.link-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--blue-deep);
+  text-decoration: underline;
+}
+
+.comment-list {
+  display: grid;
+  gap: 6px;
+  border-top: 2px dashed rgba(22, 22, 42, 0.25);
+  padding-top: 8px;
+}
+
+.comment-item {
+  background: #fff;
+  border: 2px solid var(--ink);
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.comment-item strong {
+  font-weight: 900;
+}
+
+.comment-form {
+  display: grid;
+  gap: 8px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  padding: 10px;
+}
+
+.comment-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.comment-actions .btn {
+  padding: 8px 14px;
+  font-size: 13px;
 }

@@ -34,7 +34,8 @@ export function TrialScreen({ schedule, onFinish, heading }: TrialScreenProps) {
         schedule.week.days,
         schedule.hiddenEnergy,
         schedule.reputationAtLock,
-        schedule.simulationSeed
+        schedule.simulationSeed,
+        schedule.week.requiredCredits
       )
   );
 
@@ -108,7 +109,15 @@ export function TrialScreen({ schedule, onFinish, heading }: TrialScreenProps) {
 
   const handleGiveUp = () => {
     setStopped(true);
-    onFinish(finalizeTrial(step.after, placements, schedule.week.days));
+    onFinish(
+      finalizeTrial(
+        step.after,
+        placements,
+        schedule.week.days,
+        schedule.week.requiredCredits,
+        schedule.simulationSeed
+      )
+    );
   };
 
   return (
@@ -153,8 +162,10 @@ export function TrialScreen({ schedule, onFinish, heading }: TrialScreenProps) {
               </div>
             </div>
             <div className="stat-line">
-              <span>学分</span>
-              <strong>{stats.credits}</strong>
+              <span>学分（要求 {schedule.week.requiredCredits}）</span>
+              <strong className={stats.credits < schedule.week.requiredCredits ? "warn-text" : "good-text"}>
+                {stats.credits}
+              </strong>
             </div>
             <div className="stat-line">
               <span>信誉</span>
