@@ -9,6 +9,7 @@ interface TrialScreenProps {
   schedule: WeeklySchedule;
   onFinish: (result: TrialResult) => void;
   heading?: string;
+  onBack?: () => void;
 }
 
 const EVENT_TONE: Record<string, string> = {
@@ -21,7 +22,7 @@ const EVENT_TONE: Record<string, string> = {
   leave: "tone-warn",
 };
 
-export function TrialScreen({ schedule, onFinish, heading }: TrialScreenProps) {
+export function TrialScreen({ schedule, onFinish, heading, onBack }: TrialScreenProps) {
   const placements = useMemo(
     () => [...schedule.placements, ...schedule.freePlacements],
     [schedule]
@@ -124,6 +125,11 @@ export function TrialScreen({ schedule, onFinish, heading }: TrialScreenProps) {
     <div className="screen trial-screen">
       <header className="topbar">
         <div className="topbar-left">
+          {onBack ? (
+            <button type="button" className="pill-btn" onClick={onBack} aria-label="返回上一页">
+              ← 返回
+            </button>
+          ) : null}
           <div>
             <p className="topbar-title">{heading ?? "校园试课进行中"}</p>
             <p className="topbar-sub">

@@ -203,11 +203,23 @@ export default function App() {
   }
 
   if (screen === "reveal" && schedule) {
-    return <RevealScreen schedule={schedule} onContinue={handleStartTrial} />;
+    return (
+      <RevealScreen
+        schedule={schedule}
+        onContinue={handleStartTrial}
+        onBack={() => setScreen(week ? "plan" : "home")}
+      />
+    );
   }
 
   if (screen === "trial" && schedule) {
-    return <TrialScreen schedule={schedule} onFinish={handleTrialFinish} />;
+    return (
+      <TrialScreen
+        schedule={schedule}
+        onFinish={handleTrialFinish}
+        onBack={() => setScreen("reveal")}
+      />
+    );
   }
 
   if (screen === "result" && schedule && result) {
@@ -218,6 +230,7 @@ export default function App() {
         onShare={() => setScreen("share")}
         onRestart={() => startNewWeek(result.forcedCredits ?? 0)}
         onPlaza={() => openPlaza("result")}
+        onBack={() => setScreen("home")}
       />
     );
   }

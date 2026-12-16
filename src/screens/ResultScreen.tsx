@@ -8,6 +8,7 @@ interface ResultScreenProps {
   onShare: () => void;
   onRestart: () => void;
   onPlaza: () => void;
+  onBack: () => void;
 }
 
 const REST_TASKS = [
@@ -18,7 +19,14 @@ const REST_TASKS = [
   "向辅导员提交复盘",
 ];
 
-export function ResultScreen({ schedule, result, onShare, onRestart, onPlaza }: ResultScreenProps) {
+export function ResultScreen({
+  schedule,
+  result,
+  onShare,
+  onRestart,
+  onPlaza,
+  onBack,
+}: ResultScreenProps) {
   const [picked, setPicked] = useState<string[]>([]);
   const [resolved, setResolved] = useState(false);
 
@@ -33,6 +41,18 @@ export function ResultScreen({ schedule, result, onShare, onRestart, onPlaza }: 
 
   return (
     <div className="screen result-screen">
+      <header className="topbar">
+        <div className="topbar-left">
+          <button type="button" className="pill-btn" onClick={onBack} aria-label="返回首页">
+            ← 返回
+          </button>
+          <div>
+            <p className="topbar-title">周末结算</p>
+            <p className="topbar-sub">这一周的试课结果</p>
+          </div>
+        </div>
+      </header>
+
       <header className="result-hero">
         <p className="result-kicker">周末结算</p>
         <h2>{result.resultTitle}</h2>

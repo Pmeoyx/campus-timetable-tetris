@@ -6,9 +6,10 @@ import type { WeeklySchedule } from "../types";
 interface RevealScreenProps {
   schedule: WeeklySchedule;
   onContinue: () => void;
+  onBack: () => void;
 }
 
-export function RevealScreen({ schedule, onContinue }: RevealScreenProps) {
+export function RevealScreen({ schedule, onContinue, onBack }: RevealScreenProps) {
   const [stage, setStage] = useState(0);
 
   useEffect(() => {
@@ -22,6 +23,18 @@ export function RevealScreen({ schedule, onContinue }: RevealScreenProps) {
 
   return (
     <div className="screen reveal-screen">
+      <header className="topbar">
+        <div className="topbar-left">
+          <button type="button" className="pill-btn" onClick={onBack} aria-label="返回排课">
+            ← 返回
+          </button>
+          <div>
+            <p className="topbar-title">课表已锁定</p>
+            <p className="topbar-sub">返回会重新排这一周</p>
+          </div>
+        </div>
+      </header>
+
       <div className="reveal-stage">
         <p className={`reveal-line ${stage >= 0 ? "reveal-line-on" : ""}`}>课表已锁定</p>
         <p className={`reveal-line reveal-line-2 ${stage >= 1 ? "reveal-line-on" : ""}`}>

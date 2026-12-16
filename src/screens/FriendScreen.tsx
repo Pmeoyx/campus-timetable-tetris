@@ -26,6 +26,22 @@ interface FriendScreenProps {
 
 type Stage = "first" | "trial" | "after" | "done";
 
+function FriendTopbar({ onExit }: { onExit: () => void }) {
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        <button type="button" className="pill-btn" onClick={onExit} aria-label="返回上一页">
+          ← 返回
+        </button>
+        <div>
+          <p className="topbar-title">试读好友课表</p>
+          <p className="topbar-sub">返回后未提交的评价不会保存</p>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 export function FriendScreen({ schedule, existingReview, onSaveReview, onExit }: FriendScreenProps) {
   const [stage, setStage] = useState<Stage>(existingReview ? "done" : "first");
   const [name, setName] = useState("路过的同学");
@@ -81,6 +97,7 @@ export function FriendScreen({ schedule, existingReview, onSaveReview, onExit }:
       <TrialScreen
         schedule={schedule}
         heading="好友试课中（同一隐藏体力 / 同一随机种子）"
+        onBack={() => setStage("first")}
         onFinish={(result) => {
           setTrialResult(result);
           setStage("after");
@@ -95,6 +112,7 @@ export function FriendScreen({ schedule, existingReview, onSaveReview, onExit }:
       : null;
     return (
       <div className="screen friend-screen">
+        <FriendTopbar onExit={onExit} />
         <div className="friend-panel friend-done">
           <h2>试读完成</h2>
           <p className="muted">你的评价已经保存到当前浏览器，可以出现在课表广场的指数里。</p>
@@ -129,6 +147,7 @@ export function FriendScreen({ schedule, existingReview, onSaveReview, onExit }:
   if (stage === "after" && trialResult) {
     return (
       <div className="screen friend-screen">
+        <FriendTopbar onExit={onExit} />
         <div className="friend-panel">
           <p className="panel-label">试课结束 · 第二次评价</p>
           <h2>你还愿意上这份课表吗？</h2>
@@ -233,6 +252,7 @@ export function FriendScreen({ schedule, existingReview, onSaveReview, onExit }:
 
   return (
     <div className="screen friend-screen">
+      <FriendTopbar onExit={onExit} />
       <div className="friend-panel">
         <p className="panel-label">好友第一眼评价</p>
         <h2>{schedule.title}</h2>

@@ -354,8 +354,8 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
     <div className="screen plan-screen">
       <header className="topbar">
         <div className="topbar-left">
-          <button type="button" className="icon-btn" onClick={onQuit} aria-label="返回首页">
-            ←
+          <button type="button" className="pill-btn" onClick={onQuit} aria-label="返回首页">
+            ← 返回
           </button>
           <div>
             <p className="topbar-title">第 {Math.min(state.placedCount + 1, TOTAL_PIECES)} / {TOTAL_PIECES} 块课程</p>

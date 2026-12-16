@@ -67,8 +67,8 @@ export function ShareScreen({
     <div className="screen share-screen">
       <header className="topbar">
         <div className="topbar-left">
-          <button type="button" className="icon-btn" onClick={onBack} aria-label="返回">
-            ←
+          <button type="button" className="pill-btn" onClick={onBack} aria-label="返回上一页">
+            ← 返回
           </button>
           <div>
             <p className="topbar-title">课表礼物卡</p>
