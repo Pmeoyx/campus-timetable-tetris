@@ -80,6 +80,16 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
   const rolledActiveRef = useRef<unknown>(null);
   const lockedRef = useRef(false);
   const crashFinishRef = useRef<() => void>(() => {});
+  // 彩蛋：开局 10% 概率决定本周会碰到一次选课系统崩溃，触发位置随机落在第 2~25 块方块
+  const crashPlanRef = useRef<{ willCrash: boolean; at: number } | null>(null);
+  if (!crashPlanRef.current) {
+    crashPlanRef.current = {
+      willCrash: Math.random() < 0.1,
+      at: 2 + Math.floor(Math.random() * 24),
+    };
+  }
+  const spawnCountRef = useRef(0);
+  const crashDoneRef = useRef(false);
 
   const snapshotRef = useRef(planner.snapshot);
   snapshotRef.current = planner.snapshot;
@@ -257,14 +267,18 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
   };
   crashFinishRef.current = finishCrash;
 
-  // 每次新方块开始下落时，有 10% 概率触发选课系统崩溃
+  // 新方块开始下落时：若本周命中彩蛋且到了随机触发位置，触发一次选课系统崩溃
   useEffect(() => {
     if (!started || !state.active || state.phase !== "falling" || crash) return;
     // 只在方块刚生成（还在课表上空）时判定一次，下落过程中 row 变化不重复触发
     if (state.active.row !== -1) return;
     if (rolledActiveRef.current === state.active) return;
     rolledActiveRef.current = state.active;
-    if (Math.random() >= 0.1) return;
+    spawnCountRef.current += 1;
+    const plan = crashPlanRef.current;
+    if (!plan || !plan.willCrash || crashDoneRef.current) return;
+    if (spawnCountRef.current < plan.at) return;
+    crashDoneRef.current = true;
     const hopeless = Math.random() < 0.3;
     const need = hopeless ? 0 : 2 + Math.floor(Math.random() * 4);
     setCrash({ phase: "flash", need, clicks: 0, clickTimes: [], hopeless });
