@@ -2837,6 +2837,12 @@ svg {
   color: #a3251d;
 }
 
+.plaza-foot {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+
 .link-btn {
   border: none;
   background: none;

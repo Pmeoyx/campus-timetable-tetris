@@ -56,6 +56,7 @@ export default function App() {
   );
   const [friendSchedule, setFriendSchedule] = useState<WeeklySchedule | null>(null);
   const [friendOrigin, setFriendOrigin] = useState<ScreenName>("home");
+  const [plazaOrigin, setPlazaOrigin] = useState<ScreenName>("home");
   const metaSyncTimer = useRef<number | null>(null);
 
   // 分享链接进入：先看第一眼评价页
@@ -158,6 +159,19 @@ export default function App() {
     }
   };
 
+  const openPlaza = (from: ScreenName) => {
+    setPlazaOrigin(from);
+    setScreen("plaza");
+  };
+
+  const leavePlaza = () => {
+    if (plazaOrigin === "result" && schedule && result) {
+      setScreen("result");
+      return;
+    }
+    setScreen("home");
+  };
+
   const plazaEntries: PlazaEntry[] = useMemo(() => {
     const local: PlazaEntry[] = publishedList.map((item) => ({
       schedule: item,
@@ -203,7 +217,7 @@ export default function App() {
         result={result}
         onShare={() => setScreen("share")}
         onRestart={() => startNewWeek(result.forcedCredits ?? 0)}
-        onPlaza={() => setScreen("plaza")}
+        onPlaza={() => openPlaza("result")}
       />
     );
   }
@@ -244,7 +258,7 @@ export default function App() {
     return (
       <PlazaScreen
         entries={plazaEntries}
-        onBack={() => setScreen("home")}
+        onBack={leavePlaza}
         onOpen={(item) => {
           setFriendSchedule(item);
           setFriendOrigin("plaza");
@@ -257,7 +271,7 @@ export default function App() {
   return (
     <HomeScreen
       onStart={() => startNewWeek(result?.forcedCredits ?? 0)}
-      onPlaza={() => setScreen("plaza")}
+      onPlaza={() => openPlaza("home")}
       hasSession={Boolean(plannerSave)}
       onResume={resumePlanner}
       hasResult={Boolean(schedule && result)}

@@ -155,8 +155,8 @@ export function PlazaScreen({ entries, onOpen, onBack }: PlazaScreenProps) {
     <div className="screen plaza-screen">
       <header className="topbar">
         <div className="topbar-left">
-          <button type="button" className="icon-btn" onClick={onBack} aria-label="返回">
-            ←
+          <button type="button" className="pill-btn" onClick={onBack} aria-label="返回上一页">
+            ← 返回
           </button>
           <div>
             <p className="topbar-title">课表广场</p>
@@ -316,6 +316,12 @@ export function PlazaScreen({ entries, onOpen, onBack }: PlazaScreenProps) {
           })}
         </div>
       )}
+
+      <div className="plaza-foot">
+        <button type="button" className="btn btn-ghost" onClick={onBack}>
+          ← 返回上一页
+        </button>
+      </div>
     </div>
   );
 }
