@@ -5,6 +5,7 @@ import { DAY_NAMES, FREE_MAP, LOCATION_NAMES, PIECE_MAP, ROWS, SLOT_LABELS, TOTA
 import { usePlanner } from "../hooks/usePlanner";
 import { drawEnergy } from "../game/trial";
 import { createRng, makeId } from "../game/rng";
+import { KEYS, loadJSON, saveJSON } from "../game/share";
 import { blip } from "../game/sound";
 import type { CellOffset, Placement, PlannerSnapshot, WeekInfo, WeeklySchedule } from "../types";
 
@@ -80,13 +81,34 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
   const rolledActiveRef = useRef<unknown>(null);
   const lockedRef = useRef(false);
   const crashFinishRef = useRef<() => void>(() => {});
-  // 彩蛋：开局 10% 概率决定本周会碰到一次选课系统崩溃，触发位置随机落在第 2~25 块方块
-  const crashPlanRef = useRef<{ willCrash: boolean; at: number } | null>(null);
+  // 彩蛋：每 3~6 局才有一局会碰到选课系统崩溃；命中局里每块方块仍按 10% 概率触发，每局最多一次
+  const crashPlanRef = useRef<{ target: boolean } | null>(null);
   if (!crashPlanRef.current) {
-    crashPlanRef.current = {
-      willCrash: Math.random() < 0.1,
-      at: 2 + Math.floor(Math.random() * 24),
+    const saved = loadJSON<{
+      gameCount: number;
+      nextCrashGame: number;
+      lastSeed?: string;
+      targetSeed?: string;
+    }>(KEYS.crash) ?? {
+      gameCount: 0,
+      nextCrashGame: 3 + Math.floor(Math.random() * 4),
     };
+    if (saved.lastSeed === week.seed) {
+      crashPlanRef.current = { target: saved.targetSeed === week.seed };
+    } else {
+      const next = {
+        ...saved,
+        gameCount: saved.gameCount + 1,
+        lastSeed: week.seed,
+      };
+      const target = next.gameCount >= next.nextCrashGame;
+      if (target) {
+        next.targetSeed = week.seed;
+        next.nextCrashGame = next.gameCount + 3 + Math.floor(Math.random() * 4);
+      }
+      saveJSON(KEYS.crash, next);
+      crashPlanRef.current = { target };
+    }
   }
   const spawnCountRef = useRef(0);
   const crashDoneRef = useRef(false);
@@ -267,7 +289,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
   };
   crashFinishRef.current = finishCrash;
 
-  // 新方块开始下落时：若本周命中彩蛋且到了随机触发位置，触发一次选课系统崩溃
+  // 新方块开始下落时：命中彩蛋的那一局里，每块方块按 10% 概率触发选课系统崩溃（每局最多一次）
   useEffect(() => {
     if (!started || !state.active || state.phase !== "falling" || crash) return;
     // 只在方块刚生成（还在课表上空）时判定一次，下落过程中 row 变化不重复触发
@@ -276,8 +298,8 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
     rolledActiveRef.current = state.active;
     spawnCountRef.current += 1;
     const plan = crashPlanRef.current;
-    if (!plan || !plan.willCrash || crashDoneRef.current) return;
-    if (spawnCountRef.current < plan.at) return;
+    if (!plan || !plan.target || crashDoneRef.current) return;
+    if (Math.random() >= 0.1) return;
     crashDoneRef.current = true;
     const hopeless = Math.random() < 0.3;
     const need = hopeless ? 0 : 2 + Math.floor(Math.random() * 4);
