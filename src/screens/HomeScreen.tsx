@@ -4,6 +4,7 @@ import { Modal } from "../components/Modal";
 interface HomeScreenProps {
   onStart: () => void;
   onPlaza: () => void;
+  onProfile: () => void;
   hasSession: boolean;
   onResume: () => void;
   hasResult: boolean;
@@ -13,6 +14,7 @@ interface HomeScreenProps {
 export function HomeScreen({
   onStart,
   onPlaza,
+  onProfile,
   hasSession,
   onResume,
   hasResult,
@@ -42,6 +44,9 @@ export function HomeScreen({
           </button>
           <button type="button" className="btn btn-ghost btn-lg" onClick={onPlaza}>
             查看课表广场
+          </button>
+          <button type="button" className="btn btn-ghost btn-lg" onClick={onProfile}>
+            个人主页
           </button>
         </div>
 
@@ -107,6 +112,7 @@ export function HomeScreen({
           <li>本周学分要求取你所选课程学分总和的 70%，请假、迟到、睡着导致没达标会触发教务处警告，可能被强制排课到下一周。</li>
           <li>课表可能整周落在节假日期间；排课途中偶尔会遇到一点和真实选课系统很像的小插曲。</li>
           <li>锁定课表后揭晓初始体力，随后自动开始校园地图试课。</li>
+          <li>从锁定课表到周末结算是一条单向路，中途不能返回上一步，排好再锁。</li>
         </ul>
       </Modal>
     </div>

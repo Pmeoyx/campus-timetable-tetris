@@ -196,6 +196,7 @@ export const KEYS = {
   saved: "tt.saved.v1",
   nickname: "tt.nickname.v1",
   crash: "tt.crash.v1",
+  profile: "tt.profile.v1",
 };
 
 export function getSessionId(): string {

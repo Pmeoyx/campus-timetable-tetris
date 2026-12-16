@@ -21,6 +21,8 @@ import { ResultScreen } from "./screens/ResultScreen";
 import { ShareScreen } from "./screens/ShareScreen";
 import { FriendScreen } from "./screens/FriendScreen";
 import { PlazaScreen } from "./screens/PlazaScreen";
+import { ProfileScreen } from "./screens/ProfileScreen";
+import { recordRun } from "./game/profile";
 import type {
   PlannerSnapshot,
   PlazaEntry,
@@ -115,6 +117,7 @@ export default function App() {
   const handleTrialFinish = (finished: TrialResult) => {
     setResult(finished);
     saveJSON(KEYS.result, finished);
+    recordRun(finished);
     setScreen("result");
   };
 
@@ -203,23 +206,11 @@ export default function App() {
   }
 
   if (screen === "reveal" && schedule) {
-    return (
-      <RevealScreen
-        schedule={schedule}
-        onContinue={handleStartTrial}
-        onBack={() => setScreen(week ? "plan" : "home")}
-      />
-    );
+    return <RevealScreen schedule={schedule} onContinue={handleStartTrial} />;
   }
 
   if (screen === "trial" && schedule) {
-    return (
-      <TrialScreen
-        schedule={schedule}
-        onFinish={handleTrialFinish}
-        onBack={() => setScreen("reveal")}
-      />
-    );
+    return <TrialScreen schedule={schedule} onFinish={handleTrialFinish} />;
   }
 
   if (screen === "result" && schedule && result) {
@@ -281,10 +272,15 @@ export default function App() {
     );
   }
 
+  if (screen === "profile") {
+    return <ProfileScreen onBack={() => setScreen("home")} />;
+  }
+
   return (
     <HomeScreen
       onStart={() => startNewWeek(result?.forcedCredits ?? 0)}
       onPlaza={() => openPlaza("home")}
+      onProfile={() => setScreen("profile")}
       hasSession={Boolean(plannerSave)}
       onResume={resumePlanner}
       hasResult={Boolean(schedule && result)}

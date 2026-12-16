@@ -3,6 +3,7 @@ import { Modal } from "../components/Modal";
 import { ScheduleGrid } from "../components/ScheduleGrid";
 import { DAY_NAMES, FREE_MAP, LOCATION_NAMES, PIECE_MAP, ROWS, SLOT_LABELS, TOTAL_PIECES } from "../data/catalog";
 import { computeCreditTarget } from "../data/calendar";
+import { currentProfileName } from "../game/profile";
 import { usePlanner } from "../hooks/usePlanner";
 import { drawEnergy } from "../game/trial";
 import { createRng, makeId } from "../game/rng";
@@ -269,7 +270,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
     const schedule: WeeklySchedule = {
       id: makeId("sched"),
       title: "我的一周课表",
-      creatorName: "匿名同学",
+      creatorName: currentProfileName(),
       creatorNote: "",
       calendarSeed: week.seed,
       simulationSeed: simSeed,

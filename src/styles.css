@@ -2890,3 +2890,117 @@ svg {
   padding: 8px 14px;
   font-size: 13px;
 }
+
+/* ===== 个人主页 ===== */
+.profile-screen {
+  padding: 24px;
+}
+
+.profile-body {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-card {
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow-sm);
+  padding: 16px;
+}
+
+.profile-name-row {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-name-row input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 14px;
+  padding: 10px 12px;
+  border: 3px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+}
+
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.profile-stat {
+  background: var(--paper-2);
+  border: 3px solid var(--ink);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.profile-stat span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.profile-stat strong {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-owned {
+  background: #ffeaa0;
+}
+
+.profile-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-runs li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 2px dashed rgba(22, 22, 42, 0.2);
+}
+
+.profile-runs li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.run-title {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.run-meta {
+  font-size: 11px;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+@media (max-width: 560px) {
+  .profile-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

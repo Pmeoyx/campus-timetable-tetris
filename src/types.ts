@@ -296,4 +296,5 @@ export type ScreenName =
   | "result"
   | "share"
   | "friend"
-  | "plaza";
+  | "plaza"
+  | "profile";
