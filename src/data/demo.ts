@@ -1,5 +1,5 @@
 import { PIECES } from "./catalog";
-import { generateWeek } from "./calendar";
+import { computeCreditTarget, generateWeek } from "./calendar";
 import { buildBoard } from "../game/board";
 import { createRng, pick, randInt, weightedPick } from "../game/rng";
 import { drawEnergy } from "../game/trial";
@@ -90,6 +90,7 @@ function makeDemo(
   const week = generateWeek(seed);
   const rng = createRng(`energy-${seed}`);
   const { energy, tier } = drawEnergy(rng);
+  const placements = demoPlacements(seed, 14);
   const schedule: WeeklySchedule = {
     id: `demo_${seed}`,
     title,
@@ -97,8 +98,8 @@ function makeDemo(
     creatorNote: note,
     calendarSeed: seed,
     simulationSeed: seed,
-    week,
-    placements: demoPlacements(seed, 14),
+    week: { ...week, requiredCredits: computeCreditTarget(placements) },
+    placements,
     freePlacements: [],
     hiddenEnergy: energy,
     energyTier: tier,

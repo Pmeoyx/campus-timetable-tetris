@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "../components/Modal";
 import { ScheduleGrid } from "../components/ScheduleGrid";
 import { DAY_NAMES, FREE_MAP, LOCATION_NAMES, PIECE_MAP, ROWS, SLOT_LABELS, TOTAL_PIECES } from "../data/catalog";
+import { computeCreditTarget } from "../data/calendar";
 import { usePlanner } from "../hooks/usePlanner";
 import { drawEnergy } from "../game/trial";
 import { createRng, makeId } from "../game/rng";
@@ -74,6 +75,8 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
   const [crash, setCrash] = useState<CrashState | null>(null);
   const planner = usePlanner(week, initialSnapshot, started && !detail && !crash);
   const { state, occupancy } = planner;
+  // 学分要求随已放好的课程实时变化：所选课程学分总和 × 70%
+  const creditTarget = useMemo(() => computeCreditTarget(state.placements), [state.placements]);
   const [soundOn, setSoundOn] = useState(true);
   const [endOpen, setEndOpen] = useState(false);
   const [fastLatch, setFastLatch] = useState(false);
@@ -270,7 +273,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
       creatorNote: "",
       calendarSeed: week.seed,
       simulationSeed: simSeed,
-      week,
+      week: { ...week, requiredCredits: creditTarget },
       placements: state.placements.filter((p) => !p.isFree),
       freePlacements: state.placements.filter((p) => p.isFree),
       hiddenEnergy: energy,
@@ -357,7 +360,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
           <div>
             <p className="topbar-title">第 {Math.min(state.placedCount + 1, TOTAL_PIECES)} / {TOTAL_PIECES} 块课程</p>
             <p className="topbar-sub">
-              {week.weekEvent} · 学分要求 {week.requiredCredits} · 隐藏体力 ? ? ?
+              {week.weekEvent} · 学分要求 {creditTarget} · 隐藏体力 ? ? ?
             </p>
           </div>
         </div>
@@ -433,9 +436,9 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
               <strong>{state.stats.credits}</strong>
             </div>
             <div className="stat-line">
-              <span>学分要求</span>
-              <strong className={week.requiredCredits > 18 ? "warn-text" : ""}>
-                {week.requiredCredits}
+              <span>学分要求(70%)</span>
+              <strong className={creditTarget > 24 ? "warn-text" : ""}>
+                {creditTarget}
               </strong>
             </div>
             <div className="stat-line">
@@ -766,7 +769,7 @@ export function PlanScreen({ week, initialSnapshot, onSnapshot, onLocked, onQuit
           <li>加速按钮点一下开启，再点一下关闭。</li>
           <li>课表重叠会弹出冲突确认，硬排要扣 5 信誉，试课时还可能触发特殊事件。</li>
           <li>试课时每节课上课前都能选择「请假」，请假回复 15 体力，但拿不到本课学分，还会扣 3 点信誉。</li>
-          <li>每周都有随机的学分要求，请假过多、迟到、睡着导致没达标，会收到教务处警告（叫家长、强制排课、通报批评、延毕预警）。</li>
+          <li>本周学分要求取你所选课程学分总和的 70%，请假过多、迟到、睡着导致没达标，会收到教务处警告（叫家长、强制排课、通报批评、延毕预警）。</li>
           <li>排课途中偶尔会遇到一点和真实大学生活很像的小插曲，遇到时别慌，凭直觉处理就好。</li>
           <li>排课阶段看不到本周初始体力，锁定课表后才会揭晓。</li>
         </ul>

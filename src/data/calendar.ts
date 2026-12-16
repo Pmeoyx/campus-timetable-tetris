@@ -1,6 +1,14 @@
 import { DAY_NAMES, HOLIDAY_WEEKS, NORMAL_WEEK_EVENTS } from "../data/catalog";
-import type { DayInfo, WeekInfo } from "../types";
+import type { DayInfo, Placement, WeekInfo } from "../types";
 import { createRng, makeId, pick, randInt } from "../game/rng";
+
+/** 本周学分要求 = 排课时选中的课程学分总和 × 70%（自由课程不计入） */
+export function computeCreditTarget(placements: Placement[]): number {
+  const total = placements
+    .filter((p) => !p.isFree)
+    .reduce((sum, p) => sum + Math.max(0, p.creditsDelta), 0);
+  return Math.max(1, Math.round(total * 0.7));
+}
 
 function formatDate(index: number): string {
   const base = new Date(2026, 11, 14); // 2026-12-14 周一
@@ -53,7 +61,8 @@ export function normalizeWeek(week: WeekInfo): WeekInfo {
 /** 整周随机生成：要么整张课表落在某个节假日期间，要么是一周普通教学周 */
 export function generateWeek(seed: string): WeekInfo {
   const rng = createRng(`week-${seed}`);
-  const requiredCredits = 14 + randInt(rng, 9); // 14 ~ 22
+  // 学分要求的默认值，锁定课表时会按所选课程学分总和 × 70% 重新计算
+  const requiredCredits = 16;
   const days: DayInfo[] = [];
 
   if (rng() < 0.32) {

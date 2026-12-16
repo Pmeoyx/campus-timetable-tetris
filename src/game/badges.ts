@@ -82,8 +82,10 @@ function pickTitle(r: TrialResult): string {
   if (r.suspended) return "教务处正在赶来的路上";
   if (r.hospitalCount >= 3) return "医学奇迹";
   if (r.credits >= 30 && r.reputation >= 85 && r.conflictCount === 0) return "建议全校抄作业";
-  if (r.credits >= 20 && r.conflictCount === 0) return "快乐水课模板";
   if (r.conflictCount >= 2) return "校园传说级课表";
+  // 评价跟着这周实际上的课走：课越多，评价越“卷”
+  if (r.credits >= 26) return "卷王本王";
+  if (r.credits >= 18) return "稳中向好的一周";
   if (r.credits < 5) return "请勿在考试周尝试";
-  return "校园传说级课表";
+  return "快乐水课模板";
 }
