@@ -1,0 +1,22 @@
+本软件包含以下第三方组件，均按各自许可证使用：
+
+1. React 18 / React DOM 18
+   MIT License, Copyright (c) Meta Platforms, Inc. and affiliates
+
+2. Vite 5
+   MIT License, Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors
+
+3. TypeScript 5
+   Apache License 2.0, Copyright (c) Microsoft Corporation
+
+4. @vitejs/plugin-react
+   MIT License, Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors
+
+5. Press Start 2P 字体（由 @fontsource/press-start-2p 分发）
+   SIL Open Font License 1.1, Copyright (c) 2012 CodeMan38
+   许可证全文见 https://scripts.sil.org/OFL
+
+6. 界面中的网格、图标、插画与动效均由作者使用 CSS / SVG 自行绘制，
+   未使用第三方图像素材。
+
+以上组件仅作为开发与运行依赖使用，本软件的源程序与界面设计著作权归作者潘宇欣所有。

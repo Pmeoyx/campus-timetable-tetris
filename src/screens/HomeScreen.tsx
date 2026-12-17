@@ -30,7 +30,7 @@ export function HomeScreen({
       <header className="home-hero">
         <p className="home-kicker">TRAE 校园生活 · 轻量网页游戏</p>
         <h1 className="home-title">
-          课表<span>俄罗斯方块</span>
+          课表<span>方块排课</span>
         </h1>
         <p className="home-sub">请朋友试读我的大学生活</p>
         <p className="home-desc">
